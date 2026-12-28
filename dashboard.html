@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pizza Point — Vendor Dashboard</title>
+  <style>
+    :root {
+      --bg: #faf6f1;
+      --surface: #fffdf9;
+      --surface-alt: #f3ece3;
+      --text: #221c18;
+      --muted: #6f6259;
+      --border: #e7ddd1;
+      --accent: #d93829;
+      --accent-dark: #b62b1e;
+      --accent-soft: #fceae7;
+      --green: #1e7f4f;
+      --green-soft: #e6f5ed;
+      --amber: #b45d09;
+      --amber-soft: #fdf1e1;
+      --shadow: 0 2px 10px rgba(34, 28, 24, 0.05);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 246, 241, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      box-shadow: 0 2px 8px rgba(217, 56, 41, 0.25);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .status-pill.live .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(30, 127, 79, 0.16);
+    }
+
+    .status-pill.error .status-dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(217, 56, 41, 0.16);
+    }
+
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover {
+      background: var(--surface-alt);
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 18px 16px 48px;
+    }
+
+    /* Key gate */
+    .auth-card {
+      max-width: 420px;
+      margin: 64px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .auth-card h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-card p {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .input {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 15px;
+      color: var(--text);
+      outline: none;
+    }
+
+    .input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(217, 56, 41, 0.14);
+    }
+
+    .btn-primary {
+      width: 100%;
+      margin-top: 12px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 650;
+      padding: 11px 16px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .banner {
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 500;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .banner.show {
+      display: flex;
+    }
+
+    .banner.error {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      border: 1px solid #f4c2bc;
+    }
+
+    .banner.warn {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid #f3d7af;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: inline-flex;
+      background: var(--surface-alt);
+      padding: 4px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+      gap: 4px;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 650;
+      font-size: 14px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(34, 28, 24, 0.08);
+    }
+
+    .panel {
+      display: none;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    /* Status filter pills */
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .filter-pill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 650;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .filter-pill.active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    .filter-count {
+      font-size: 12px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.07);
+    }
+
+    .filter-pill.active .filter-count {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Order cards */
+    .orders-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+
+    .order-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+    }
+
+    .order-card.is-new-flash {
+      border-color: var(--accent);
+      background: #fff7f5;
+      box-shadow: 0 0 0 3px rgba(217, 56, 41, 0.14);
+      animation: newPulse 1.4s ease-in-out 2;
+    }
+
+    @keyframes newPulse {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+
+    .order-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .order-id {
+      font-size: 15px;
+      font-weight: 750;
+      letter-spacing: -0.01em;
+    }
+
+    .order-time {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge.New {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+
+    .badge.Preparing {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .badge.Delivered {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .customer-block {
+      font-size: 14px;
+    }
+
+    .customer-name {
+      font-weight: 700;
+    }
+
+    .customer-meta {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .items-list {
+      list-style: none;
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--bg);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+    }
+
+    .items-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .item-name {
+      text-transform: capitalize;
+    }
+
+    .item-qty {
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .order-foot {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .order-total {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .status-controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .status-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 650;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .status-btn:hover:not(:disabled) {
+      border-color: var(--text);
+    }
+
+    .status-btn.current {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      cursor: default;
+    }
+
+    .status-btn:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    /* Menu switches */
+    .add-item-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .add-item-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 10px;
+    }
+
+    .add-item-form {
+      display: grid;
+      grid-template-columns: 1fr 140px auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .add-item-btn {
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 650;
+      padding: 11px 18px;
+      border-radius: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .add-item-btn:hover {
+      background: var(--accent-dark);
+    }
+
+    .add-item-btn:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    .add-item-msg {
+      margin-top: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 18px;
+    }
+
+    .add-item-msg.ok {
+      color: var(--green);
+    }
+
+    .add-item-msg.err {
+      color: var(--accent-dark);
+    }
+
+    @media (max-width: 560px) {
+      .add-item-form {
+        grid-template-columns: 1fr;
+      }
+      .add-item-btn {
+        width: 100%;
+      }
+    }
+
+    .menu-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .menu-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 15px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .menu-row:last-child {
+      border-bottom: none;
+    }
+
+    .menu-name {
+      font-size: 15px;
+      font-weight: 650;
+      text-transform: capitalize;
+    }
+
+    .menu-price {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .switch-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .switch-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      min-width: 66px;
+      text-align: right;
+    }
+
+    .switch-label.on {
+      color: var(--green);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: #cfc5b8;
+      border-radius: 999px;
+      transition: background 0.18s ease;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 22px;
+      width: 22px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      transition: transform 0.18s ease;
+    }
+
+    .switch input:checked + .slider {
+      background: var(--green);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+
+    /* Summary */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-top: 6px;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .top-items-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .top-items-card h3 {
+      margin: 0 0 14px;
+      font-size: 16px;
+    }
+
+    .bar-row {
+      margin-bottom: 12px;
+    }
+
+    .bar-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      margin-bottom: 5px;
+      text-transform: capitalize;
+    }
+
+    .bar-track {
+      height: 9px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .empty-state strong {
+      display: block;
+      color: var(--text);
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 560px) {
+      .topbar-inner {
+        padding: 12px;
+      }
+      .orders-grid {
+        grid-template-columns: 1fr;
+      }
+      .order-foot {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .status-controls {
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">PP</div>
+        <div>
+          <h1>Pizza Point</h1>
+          <div class="brand-sub">Live vendor orders</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div id="connPill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="connText">Enter API key</span>
+        </div>
+        <button id="changeKeyBtn" class="btn-ghost hidden" type="button">Change key</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="authView" class="auth-card">
+      <h2>Connect to Pizza Point</h2>
+      <p>Enter your API key to view live orders, update menu stock, and check today's summary.</p>
+      <div id="authError" class="banner error" role="alert"></div>
+      <form id="authForm">
+        <label class="field-label" for="apiKeyInput">API Key</label>
+        <input
+          id="apiKeyInput"
+          class="input"
+          type="password"
+          autocomplete="off"
+          placeholder="Paste x-api-key"
+          required
+        />
+        <button class="btn-primary" type="submit">Open Dashboard</button>
+      </form>
+    </section>
+
+    <section id="appView" class="hidden">
+      <div id="statusBanner" class="banner" role="alert">
+        <span id="statusBannerText"></span>
+        <button id="bannerKeyBtn" class="btn-ghost hidden" type="button">Update key</button>
+      </div>
+
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button class="tab-btn active" data-tab="orders" type="button">Orders</button>
+        <button class="tab-btn" data-tab="menu" type="button">Menu</button>
+        <button class="tab-btn" data-tab="summary" type="button">Summary</button>
+      </nav>
+
+      <!-- Orders Tab -->
+      <section id="tab-orders" class="panel active">
+        <div class="filter-row" id="statusFilters"></div>
+        <div id="ordersContainer" class="orders-grid"></div>
+        <div id="ordersEmpty" class="empty-state hidden">
+          <strong id="ordersEmptyTitle">No orders yet</strong>
+          <span id="ordersEmptySub">Incoming phone orders will appear here automatically.</span>
+        </div>
+      </section>
+
+      <!-- Menu Tab -->
+      <section id="tab-menu" class="panel">
+        <div class="add-item-card">
+          <div class="add-item-title">Add New Menu Item</div>
+          <form id="addItemForm" class="add-item-form">
+            <input
+              id="newItemName"
+              class="input"
+              type="text"
+              maxlength="60"
+              placeholder="Item name (e.g. lava cake)"
+              required
+            />
+            <input
+              id="newItemPrice"
+              class="input"
+              type="number"
+              min="1"
+              max="10000"
+              step="1"
+              placeholder="Price (₹)"
+              required
+            />
+            <button id="addItemBtn" class="add-item-btn" type="submit">Add Item</button>
+          </form>
+          <div id="addItemMsg" class="add-item-msg" role="status"></div>
+        </div>
+        <div id="menuContainer" class="menu-card"></div>
+        <div id="menuEmpty" class="empty-state hidden">
+          <strong>No menu items available</strong>
+          <span>Check that the backend is online.</span>
+        </div>
+      </section>
+
+      <!-- Summary Tab -->
+      <section id="tab-summary" class="panel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Today's Orders (IST)</div>
+            <div id="kpiCount" class="kpi-value">0</div>
+            <div id="kpiDate" class="kpi-sub"></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Today's Order Value (IST)</div>
+            <div id="kpiValue" class="kpi-value">₹0</div>
+            <div class="kpi-sub">Server-calculated totals incl. delivery</div>
+          </div>
+        </div>
+        <div class="top-items-card">
+          <h3>Top Items Today</h3>
+          <div id="topItemsContainer"></div>
+          <div id="topItemsEmpty" class="empty-state hidden">
+            <strong>No items ordered today</strong>
+            <span>Items will rank here as orders arrive in IST.</span>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "pizza_point_api_key";
+      const REFRESH_MS = 3000;
+      const NEW_HIGHLIGHT_MS = 9000;
+      const STATUSES = ["New", "Preparing", "Delivered"];
+
+      let apiKey = localStorage.getItem(STORAGE_KEY) || "";
+      let activeTab = "orders";
+      let statusFilter = "All";
+      let pollTimer = null;
+      let isFetching = false;
+      let hasLoadedOrders = false;
+
+      let orders = [];
+      let stock = {};
+      let knownPrices = {};
+      let deliveryCharge = null;
+      const knownOrderIds = new Set();
+      const highlightUntil = new Map();
+      const orderCards = new Map();
+
+      let lastOrdersSig = "";
+      let lastStockSig = "";
+      let lastSummarySig = "";
+
+      const el = (id) => document.getElementById(id);
+
+      const authView = el("authView");
+      const appView = el("appView");
+      const authForm = el("authForm");
+      const authError = el("authError");
+      const apiKeyInput = el("apiKeyInput");
+      const changeKeyBtn = el("changeKeyBtn");
+      const connPill = el("connPill");
+      const connText = el("connText");
+      const statusBanner = el("statusBanner");
+      const statusBannerText = el("statusBannerText");
+      const bannerKeyBtn = el("bannerKeyBtn");
+
+      const statusFilters = el("statusFilters");
+      const ordersContainer = el("ordersContainer");
+      const ordersEmpty = el("ordersEmpty");
+      const ordersEmptyTitle = el("ordersEmptyTitle");
+      const ordersEmptySub = el("ordersEmptySub");
+
+      const menuContainer = el("menuContainer");
+      const menuEmpty = el("menuEmpty");
+      const addItemForm = el("addItemForm");
+      const newItemName = el("newItemName");
+      const newItemPrice = el("newItemPrice");
+      const addItemBtn = el("addItemBtn");
+      const addItemMsg = el("addItemMsg");
+
+      const kpiCount = el("kpiCount");
+      const kpiDate = el("kpiDate");
+      const kpiValue = el("kpiValue");
+      const topItemsContainer = el("topItemsContainer");
+      const topItemsEmpty = el("topItemsEmpty");
+
+      function setConn(state, text) {
+        connPill.className = "status-pill" + (state ? " " + state : "");
+        connText.textContent = text;
+      }
+
+      function showBanner(kind, message, showKeyButton) {
+        statusBanner.className = "banner show " + kind;
+        statusBannerText.textContent = message;
+        bannerKeyBtn.classList.toggle("hidden", !showKeyButton);
+      }
+
+      function hideBanner() {
+        statusBanner.className = "banner";
+        statusBannerText.textContent = "";
+        bannerKeyBtn.classList.add("hidden");
+      }
+
+      function showAuth(message) {
+        stopPolling();
+        appView.classList.add("hidden");
+        changeKeyBtn.classList.add("hidden");
+        authView.classList.remove("hidden");
+        if (message) {
+          authError.textContent = message;
+          authError.classList.add("show");
+        } else {
+          authError.classList.remove("show");
+          authError.textContent = "";
+        }
+        setConn("", "Enter API key");
+        apiKeyInput.focus();
+      }
+
+      function showApp() {
+        authView.classList.add("hidden");
+        authError.classList.remove("show");
+        appView.classList.remove("hidden");
+        changeKeyBtn.classList.remove("hidden");
+      }
+
+      function stopPolling() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(refreshAll, REFRESH_MS);
+      }
+
+      async function apiFetch(path, options = {}) {
+        const res = await fetch(path, {
+          ...options,
+          headers: {
+            "x-api-key": apiKey,
+            ...(options.headers || {}),
+          },
+        });
+        if (res.status === 401 || res.status === 403) {
+          const err = new Error("Wrong API key");
+          err.code = "AUTH";
+          throw err;
+        }
+        if (!res.ok) {
+          let detail = `Request failed (${res.status})`;
+          try {
+            const body = await res.json();
+            if (body && body.detail) detail = String(body.detail);
+          } catch (_) {}
+          const err = new Error(detail);
+          err.code = "HTTP";
+          throw err;
+        }
+        return res.json();
+      }
+
+      function parseOrderItems(rawItems) {
+        if (Array.isArray(rawItems)) return rawItems;
+        if (typeof rawItems === "string") {
+          try {
+            const parsed = JSON.parse(rawItems);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch (_) {
+            return [];
+          }
+        }
+        return [];
+      }
+
+      function formatIstDateKey(dateObj) {
+        return new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(dateObj);
+      }
+
+      function formatIstTime(isoUtc) {
+        const d = new Date(isoUtc);
+        if (Number.isNaN(d.getTime())) return String(isoUtc || "");
+        return new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        }).format(d);
+      }
+
+      function formatRupees(amount) {
+        const num = Number(amount) || 0;
+        return "₹" + num.toLocaleString("en-IN");
+      }
+
+      async function updateStatus(orderId, newStatus) {
+        try {
+          await apiFetch(`/orders/${encodeURIComponent(orderId)}/status/${encodeURIComponent(newStatus)}`, {
+            method: "POST",
+          });
+          await refreshAll();
+        } catch (err) {
+          handleFetchError(err);
+        }
+      }
+
+      async function toggleStock(itemName, nextAvailable) {
+        try {
+          await apiFetch(`/stock/${encodeURIComponent(itemName)}/${nextAvailable ? "true" : "false"}`, {
+            method: "POST",
+          });
+          stock[itemName] = nextAvailable;
+          renderMenu(true);
+        } catch (err) {
+          handleFetchError(err);
+          renderMenu(true);
+        }
+      }
+
+      function buildOrderCard(order) {
+        const card = document.createElement("article");
+        card.className = "order-card";
+        card.dataset.orderId = String(order.id);
+
+        const head = document.createElement("div");
+        head.className = "order-head";
+
+        const headLeft = document.createElement("div");
+        const idEl = document.createElement("div");
+        idEl.className = "order-id";
+        idEl.textContent = `Order #${order.id}`;
+        const timeEl = document.createElement("div");
+        timeEl.className = "order-time";
+        timeEl.textContent = formatIstTime(order.created);
+        headLeft.appendChild(idEl);
+        headLeft.appendChild(timeEl);
+
+        const badge = document.createElement("span");
+        badge.className = `badge ${order.status}`;
+        badge.textContent = order.status;
+
+        head.appendChild(headLeft);
+        head.appendChild(badge);
+
+        const cust = document.createElement("div");
+        cust.className = "customer-block";
+        const custName = document.createElement("div");
+        custName.className = "customer-name";
+        custName.textContent = order.name || "";
+        const custPhone = document.createElement("div");
+        custPhone.className = "customer-meta";
+        custPhone.textContent = order.phone ? String(order.phone) : "No phone provided";
+        const custAddr = document.createElement("div");
+        custAddr.className = "customer-meta";
+        custAddr.textContent = order.address || "";
+        cust.appendChild(custName);
+        cust.appendChild(custPhone);
+        cust.appendChild(custAddr);
+
+        const itemsList = document.createElement("ul");
+        itemsList.className = "items-list";
+        const parsedItems = parseOrderItems(order.items);
+        parsedItems.forEach((item) => {
+          const li = document.createElement("li");
+          const nm = document.createElement("span");
+          nm.className = "item-name";
+          nm.textContent = item && item.name ? String(item.name) : "";
+          const qt = document.createElement("span");
+          qt.className = "item-qty";
+          qt.textContent = `× ${item && item.qty != null ? item.qty : ""}`;
+          li.appendChild(nm);
+          li.appendChild(qt);
+          itemsList.appendChild(li);
+        });
+
+        const foot = document.createElement("div");
+        foot.className = "order-foot";
+
+        const totalEl = document.createElement("div");
+        totalEl.className = "order-total";
+        totalEl.textContent = formatRupees(order.total);
+
+        const controls = document.createElement("div");
+        controls.className = "status-controls";
+        STATUSES.forEach((st) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "status-btn" + (order.status === st ? " current" : "");
+          btn.textContent = st;
+          btn.dataset.status = st;
+          btn.disabled = order.status === st;
+          btn.addEventListener("click", () => updateStatus(order.id, st));
+          controls.appendChild(btn);
+        });
+
+        foot.appendChild(totalEl);
+        foot.appendChild(controls);
+
+        card.appendChild(head);
+        card.appendChild(cust);
+        card.appendChild(itemsList);
+        card.appendChild(foot);
+
+        return { card, badge, controls, timeEl };
+      }
+
+      function renderFilters() {
+        const counts = { All: orders.length, New: 0, Preparing: 0, Delivered: 0 };
+        orders.forEach((o) => {
+          if (counts[o.status] !== undefined) counts[o.status] += 1;
+        });
+
+        const options = ["All", ...STATUSES];
+        statusFilters.replaceChildren();
+        options.forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "filter-pill" + (statusFilter === opt ? " active" : "");
+          const label = document.createTextNode(opt + " ");
+          const countSpan = document.createElement("span");
+          countSpan.className = "filter-count";
+          countSpan.textContent = String(counts[opt] ?? 0);
+          btn.appendChild(label);
+          btn.appendChild(countSpan);
+          btn.addEventListener("click", () => {
+            statusFilter = opt;
+            renderFilters();
+            renderOrders(true);
+          });
+          statusFilters.appendChild(btn);
+        });
+      }
+
+      function updateHighlights() {
+        const now = Date.now();
+        orderCards.forEach((ref, id) => {
+          const until = highlightUntil.get(id) || 0;
+          if (until > now) {
+            ref.card.classList.add("is-new-flash");
+          } else {
+            ref.card.classList.remove("is-new-flash");
+            if (until) highlightUntil.delete(id);
+          }
+        });
+      }
+
+      function renderOrders(force) {
+        const sig = statusFilter + "|" + orders.map((o) => `${o.id}:${o.status}:${o.total}`).join(",");
+        if (!force && sig === lastOrdersSig) {
+          updateHighlights();
+          return;
+        }
+        lastOrdersSig = sig;
+        renderFilters();
+
+        const visible = statusFilter === "All"
+          ? orders
+          : orders.filter((o) => o.status === statusFilter);
+
+        if (visible.length === 0) {
+          ordersContainer.classList.add("hidden");
+          ordersEmpty.classList.remove("hidden");
+          if (orders.length === 0) {
+            ordersEmptyTitle.textContent = "No orders yet";
+            ordersEmptySub.textContent = "Incoming phone orders will appear here automatically.";
+          } else {
+            ordersEmptyTitle.textContent = `No ${statusFilter} orders`;
+            ordersEmptySub.textContent = "Switch status filters to view other orders.";
+          }
+          return;
+        }
+
+        ordersContainer.classList.remove("hidden");
+        ordersEmpty.classList.add("hidden");
+
+        const visibleIds = new Set(visible.map((o) => o.id));
+        const frag = document.createDocumentFragment();
+
+        visible.forEach((order) => {
+          let ref = orderCards.get(order.id);
+          if (!ref) {
+            ref = buildOrderCard(order);
+            orderCards.set(order.id, ref);
+          } else {
+            ref.badge.className = `badge ${order.status}`;
+            ref.badge.textContent = order.status;
+            Array.from(ref.controls.querySelectorAll("button")).forEach((btn) => {
+              const isCurr = btn.dataset.status === order.status;
+              btn.classList.toggle("current", isCurr);
+              btn.disabled = isCurr;
+            });
+          }
+          frag.appendChild(ref.card);
+        });
+
+        ordersContainer.replaceChildren(frag);
+
+        // Clean up references only if order truly vanished from DB
+        const allIds = new Set(orders.map((o) => o.id));
+        orderCards.forEach((_, id) => {
+          if (!allIds.has(id) && !visibleIds.has(id)) {
+            orderCards.delete(id);
+          }
+        });
+
+        updateHighlights();
+      }
+
+      function renderMenu(force) {
+        const names = Object.keys(stock);
+        const sig = names.map((n) => `${n}:${stock[n]}:${knownPrices[n] ?? ""}`).join(",");
+        if (!force && sig === lastStockSig) return;
+        lastStockSig = sig;
+
+        if (names.length === 0) {
+          menuContainer.classList.add("hidden");
+          menuEmpty.classList.remove("hidden");
+          return;
+        }
+
+        menuContainer.classList.remove("hidden");
+        menuEmpty.classList.add("hidden");
+
+        const frag = document.createDocumentFragment();
+        names.forEach((name) => {
+          const isOn = Boolean(stock[name]);
+          const row = document.createElement("div");
+          row.className = "menu-row";
+
+          const left = document.createElement("div");
+          const nm = document.createElement("div");
+          nm.className = "menu-name";
+          nm.textContent = name;
+          const pr = document.createElement("div");
+          pr.className = "menu-price";
+          if (knownPrices[name] !== undefined) {
+            pr.textContent = formatRupees(knownPrices[name]) + (isOn ? "" : " • Sold out");
+          } else {
+            pr.textContent = isOn ? "Available" : "Sold out";
+          }
+          left.appendChild(nm);
+          left.appendChild(pr);
+
+          const wrap = document.createElement("div");
+          wrap.className = "switch-wrap";
+
+          const lbl = document.createElement("span");
+          lbl.className = "switch-label" + (isOn ? " on" : "");
+          lbl.textContent = isOn ? "In stock" : "Sold out";
+
+          const sw = document.createElement("label");
+          sw.className = "switch";
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = isOn;
+          input.setAttribute("aria-label", `Toggle availability for ${name}`);
+          input.addEventListener("change", () => toggleStock(name, input.checked));
+
+          const slider = document.createElement("span");
+          slider.className = "slider";
+
+          sw.appendChild(input);
+          sw.appendChild(slider);
+          wrap.appendChild(lbl);
+          wrap.appendChild(sw);
+
+          row.appendChild(left);
+          row.appendChild(wrap);
+          frag.appendChild(row);
+        });
+
+        menuContainer.replaceChildren(frag);
+      }
+
+      function renderSummary() {
+        const todayIstKey = formatIstDateKey(new Date());
+        const todayOrders = orders.filter((o) => {
+          const d = new Date(o.created);
+          if (Number.isNaN(d.getTime())) return false;
+          return formatIstDateKey(d) === todayIstKey;
+        });
+
+        const totalValue = todayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+        const itemTotals = new Map();
+        todayOrders.forEach((o) => {
+          parseOrderItems(o.items).forEach((item) => {
+            if (!item || !item.name) return;
+            const key = String(item.name).toLowerCase();
+            const qty = Number(item.qty) || 0;
+            itemTotals.set(key, (itemTotals.get(key) || 0) + qty);
+          });
+        });
+
+        const ranked = Array.from(itemTotals.entries()).sort((a, b) => b[1] - a[1]);
+        const sig = `${todayIstKey}|${todayOrders.length}|${totalValue}|${ranked.map((r) => r.join(":")).join(",")}`;
+        if (sig === lastSummarySig) return;
+        lastSummarySig = sig;
+
+        kpiCount.textContent = String(todayOrders.length);
+        kpiDate.textContent = `IST date: ${todayIstKey}` + (deliveryCharge !== null ? ` • Delivery ₹${deliveryCharge}` : "");
+        kpiValue.textContent = formatRupees(totalValue);
+
+        if (ranked.length === 0) {
+          topItemsContainer.classList.add("hidden");
+          topItemsEmpty.classList.remove("hidden");
+          return;
+        }
+
+        topItemsContainer.classList.remove("hidden");
+        topItemsEmpty.classList.add("hidden");
+        const maxQty = ranked[0][1] || 1;
+        const frag = document.createDocumentFragment();
+
+        ranked.forEach(([name, qty]) => {
+          const row = document.createElement("div");
+          row.className = "bar-row";
+
+          const meta = document.createElement("div");
+          meta.className = "bar-meta";
+          const nm = document.createElement("span");
+          nm.textContent = name;
+          const qt = document.createElement("strong");
+          qt.textContent = `${qty} sold`;
+          meta.appendChild(nm);
+          meta.appendChild(qt);
+
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          const fill = document.createElement("div");
+          fill.className = "bar-fill";
+          fill.style.width = `${Math.max(4, Math.round((qty / maxQty) * 100))}%`;
+          track.appendChild(fill);
+
+          row.appendChild(meta);
+          row.appendChild(track);
+          frag.appendChild(row);
+        });
+
+        topItemsContainer.replaceChildren(frag);
+      }
+
+      function handleFetchError(err) {
+        if (err && err.code === "AUTH") {
+          setConn("error", "Wrong key");
+          showBanner("error", "Wrong API key. Please enter the correct x-api-key.", true);
+          stopPolling();
+        } else {
+          setConn("error", "Offline");
+          showBanner("warn", "Server offline or unreachable. Retrying every 3 seconds…", false);
+        }
+      }
+
+      async function refreshAll() {
+        if (!apiKey || isFetching) return;
+        isFetching = true;
+        try {
+          const [ordersData, stockData, menuData] = await Promise.all([
+            apiFetch("/orders"),
+            apiFetch("/stock"),
+            apiFetch("/menu"),
+          ]);
+
+          hideBanner();
+          setConn("live", "Live • 3s");
+
+          const now = Date.now();
+          if (Array.isArray(ordersData)) {
+            if (hasLoadedOrders) {
+              ordersData.forEach((o) => {
+                if (!knownOrderIds.has(o.id)) {
+                  highlightUntil.set(o.id, now + NEW_HIGHLIGHT_MS);
+                }
+              });
+            }
+            ordersData.forEach((o) => knownOrderIds.add(o.id));
+            hasLoadedOrders = true;
+            orders = ordersData;
+          }
+
+          if (stockData && typeof stockData === "object") {
+            stock = stockData;
+          }
+
+          if (menuData && typeof menuData === "object") {
+            if (menuData.items && typeof menuData.items === "object") {
+              Object.entries(menuData.items).forEach(([k, v]) => {
+                knownPrices[k] = v;
+              });
+            }
+            if (typeof menuData.delivery === "number") {
+              deliveryCharge = menuData.delivery;
+            }
+          }
+
+          renderOrders(false);
+          renderMenu(false);
+          renderSummary();
+        } catch (err) {
+          handleFetchError(err);
+        } finally {
+          isFetching = false;
+        }
+      }
+
+      function switchTab(tabName) {
+        activeTab = tabName;
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.tab === tabName);
+        });
+        document.querySelectorAll(".panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+        });
+      }
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      authForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const entered = apiKeyInput.value.trim();
+        if (!entered) return;
+
+        apiKey = entered;
+        authError.classList.remove("show");
+        setConn("", "Checking key…");
+
+        try {
+          await apiFetch("/orders");
+          localStorage.setItem(STORAGE_KEY, apiKey);
+          apiKeyInput.value = "";
+          hasLoadedOrders = false;
+          knownOrderIds.clear();
+          orderCards.clear();
+          lastOrdersSig = "";
+          lastStockSig = "";
+          lastSummarySig = "";
+          showApp();
+          await refreshAll();
+          startPolling();
+        } catch (err) {
+          apiKey = "";
+          localStorage.removeItem(STORAGE_KEY);
+          if (err && err.code === "AUTH") {
+            showAuth("Wrong API key. Please check your API_KEY and try again.");
+          } else {
+            showAuth("Server offline. Start the FastAPI server and try again.");
+          }
+        }
+      });
+
+      function openKeyPrompt() {
+        localStorage.removeItem(STORAGE_KEY);
+        apiKey = "";
+        showAuth("");
+      }
+
+      addItemForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = newItemName.value.trim();
+        const price = Number(newItemPrice.value);
+        if (!name || !Number.isInteger(price) || price < 1 || price > 10000) {
+          addItemMsg.className = "add-item-msg err";
+          addItemMsg.textContent = "Enter a valid item name and whole rupee price (1–10000).";
+          return;
+        }
+
+        addItemBtn.disabled = true;
+        addItemMsg.className = "add-item-msg";
+        addItemMsg.textContent = "Adding item…";
+
+        try {
+          const added = await apiFetch("/menu", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, price }),
+          });
+          knownPrices[added.name] = added.price;
+          stock[added.name] = Boolean(added.available);
+          newItemName.value = "";
+          newItemPrice.value = "";
+          addItemMsg.className = "add-item-msg ok";
+          addItemMsg.textContent = `Added "${added.name}" at ₹${added.price}.`;
+          renderMenu(true);
+          await refreshAll();
+        } catch (err) {
+          if (err && err.code === "AUTH") {
+            handleFetchError(err);
+          } else {
+            addItemMsg.className = "add-item-msg err";
+            addItemMsg.textContent = err && err.message ? err.message : "Could not add menu item.";
+          }
+        } finally {
+          addItemBtn.disabled = false;
+        }
+      });
+
+      changeKeyBtn.addEventListener("click", openKeyPrompt);
+      bannerKeyBtn.addEventListener("click", openKeyPrompt);
+
+      if (apiKey) {
+        showApp();
+        refreshAll();
+        startPolling();
+      } else {
+        showAuth("");
+      }
+    })();
+  </script>
+</body>
+</html>

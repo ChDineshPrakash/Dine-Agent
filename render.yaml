@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pizza-point-backend
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn pizza_point_backend:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /dashboard
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: API_KEY
+        sync: false
+      # Optional: if you attach a Render Persistent Disk mounted at /var/data,
+      # set DB_PATH to /var/data/orders.db so orders survive restarts & deploys.
+      # - key: DB_PATH
+      #   value: /var/data/orders.db
