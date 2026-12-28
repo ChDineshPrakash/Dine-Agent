@@ -511,3 +511,35 @@ def serve_dashboard():
     if not DASHBOARD_PATH.exists():
         reject(404, "dashboard.html not found")
     return FileResponse(DASHBOARD_PATH, media_type="text/html")
+
+
+# Backend-backed routes for the vendor dashboard (keeps API_KEY strictly server-side;
+# external calls to /menu, /order, /orders, /stock, /customer/* still require x-api-key).
+@app.get("/dashboard/api/menu")
+def dashboard_get_menu():
+    return get_menu()
+
+
+@app.post("/dashboard/api/menu")
+async def dashboard_add_menu_item(request: Request):
+    return await add_menu_item(request)
+
+
+@app.get("/dashboard/api/orders")
+def dashboard_get_orders():
+    return get_orders()
+
+
+@app.post("/dashboard/api/orders/{order_id}/status/{status}")
+def dashboard_update_order_status(order_id: int, status: str):
+    return update_order_status(order_id, status)
+
+
+@app.get("/dashboard/api/stock")
+def dashboard_get_stock():
+    return get_stock()
+
+
+@app.post("/dashboard/api/stock/{name}/{available}")
+def dashboard_update_stock(name: str, available: str):
+    return update_stock(name, available)

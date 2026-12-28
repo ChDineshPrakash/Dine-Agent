@@ -772,36 +772,16 @@
       <div class="topbar-actions">
         <div id="connPill" class="status-pill">
           <span class="status-dot"></span>
-          <span id="connText">Enter API key</span>
+          <span id="connText">Connecting…</span>
         </div>
-        <button id="changeKeyBtn" class="btn-ghost hidden" type="button">Change key</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section id="authView" class="auth-card">
-      <h2>Connect to Pizza Point</h2>
-      <p>Enter your API key to view live orders, update menu stock, and check today's summary.</p>
-      <div id="authError" class="banner error" role="alert"></div>
-      <form id="authForm">
-        <label class="field-label" for="apiKeyInput">API Key</label>
-        <input
-          id="apiKeyInput"
-          class="input"
-          type="password"
-          autocomplete="off"
-          placeholder="Paste x-api-key"
-          required
-        />
-        <button class="btn-primary" type="submit">Open Dashboard</button>
-      </form>
-    </section>
-
-    <section id="appView" class="hidden">
+    <section id="appView">
       <div id="statusBanner" class="banner" role="alert">
         <span id="statusBannerText"></span>
-        <button id="bannerKeyBtn" class="btn-ghost hidden" type="button">Update key</button>
       </div>
 
       <nav class="tabs" aria-label="Dashboard sections">
@@ -882,12 +862,11 @@
 
   <script>
     (() => {
-      const STORAGE_KEY = "pizza_point_api_key";
       const REFRESH_MS = 3000;
       const NEW_HIGHLIGHT_MS = 9000;
       const STATUSES = ["New", "Preparing", "Delivered"];
+      const API_BASE = "/dashboard/api";
 
-      let apiKey = localStorage.getItem(STORAGE_KEY) || "";
       let activeTab = "orders";
       let statusFilter = "All";
       let pollTimer = null;
@@ -908,17 +887,10 @@
 
       const el = (id) => document.getElementById(id);
 
-      const authView = el("authView");
-      const appView = el("appView");
-      const authForm = el("authForm");
-      const authError = el("authError");
-      const apiKeyInput = el("apiKeyInput");
-      const changeKeyBtn = el("changeKeyBtn");
       const connPill = el("connPill");
       const connText = el("connText");
       const statusBanner = el("statusBanner");
       const statusBannerText = el("statusBannerText");
-      const bannerKeyBtn = el("bannerKeyBtn");
 
       const statusFilters = el("statusFilters");
       const ordersContainer = el("ordersContainer");
@@ -945,39 +917,14 @@
         connText.textContent = text;
       }
 
-      function showBanner(kind, message, showKeyButton) {
+      function showBanner(kind, message) {
         statusBanner.className = "banner show " + kind;
         statusBannerText.textContent = message;
-        bannerKeyBtn.classList.toggle("hidden", !showKeyButton);
       }
 
       function hideBanner() {
         statusBanner.className = "banner";
         statusBannerText.textContent = "";
-        bannerKeyBtn.classList.add("hidden");
-      }
-
-      function showAuth(message) {
-        stopPolling();
-        appView.classList.add("hidden");
-        changeKeyBtn.classList.add("hidden");
-        authView.classList.remove("hidden");
-        if (message) {
-          authError.textContent = message;
-          authError.classList.add("show");
-        } else {
-          authError.classList.remove("show");
-          authError.textContent = "";
-        }
-        setConn("", "Enter API key");
-        apiKeyInput.focus();
-      }
-
-      function showApp() {
-        authView.classList.add("hidden");
-        authError.classList.remove("show");
-        appView.classList.remove("hidden");
-        changeKeyBtn.classList.remove("hidden");
       }
 
       function stopPolling() {
@@ -993,18 +940,12 @@
       }
 
       async function apiFetch(path, options = {}) {
-        const res = await fetch(path, {
+        const res = await fetch(API_BASE + path, {
           ...options,
           headers: {
-            "x-api-key": apiKey,
             ...(options.headers || {}),
           },
         });
-        if (res.status === 401 || res.status === 403) {
-          const err = new Error("Wrong API key");
-          err.code = "AUTH";
-          throw err;
-        }
         if (!res.ok) {
           let detail = `Request failed (${res.status})`;
           try {
@@ -1404,19 +1345,13 @@
         topItemsContainer.replaceChildren(frag);
       }
 
-      function handleFetchError(err) {
-        if (err && err.code === "AUTH") {
-          setConn("error", "Wrong key");
-          showBanner("error", "Wrong API key. Please enter the correct x-api-key.", true);
-          stopPolling();
-        } else {
-          setConn("error", "Offline");
-          showBanner("warn", "Server offline or unreachable. Retrying every 3 seconds…", false);
-        }
+      function handleFetchError() {
+        setConn("error", "Offline");
+        showBanner("warn", "Server offline or unreachable. Retrying every 3 seconds…");
       }
 
       async function refreshAll() {
-        if (!apiKey || isFetching) return;
+        if (isFetching) return;
         isFetching = true;
         try {
           const [ordersData, stockData, menuData] = await Promise.all([
@@ -1481,45 +1416,6 @@
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));
       });
 
-      authForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const entered = apiKeyInput.value.trim();
-        if (!entered) return;
-
-        apiKey = entered;
-        authError.classList.remove("show");
-        setConn("", "Checking key…");
-
-        try {
-          await apiFetch("/orders");
-          localStorage.setItem(STORAGE_KEY, apiKey);
-          apiKeyInput.value = "";
-          hasLoadedOrders = false;
-          knownOrderIds.clear();
-          orderCards.clear();
-          lastOrdersSig = "";
-          lastStockSig = "";
-          lastSummarySig = "";
-          showApp();
-          await refreshAll();
-          startPolling();
-        } catch (err) {
-          apiKey = "";
-          localStorage.removeItem(STORAGE_KEY);
-          if (err && err.code === "AUTH") {
-            showAuth("Wrong API key. Please check your API_KEY and try again.");
-          } else {
-            showAuth("Server offline. Start the FastAPI server and try again.");
-          }
-        }
-      });
-
-      function openKeyPrompt() {
-        localStorage.removeItem(STORAGE_KEY);
-        apiKey = "";
-        showAuth("");
-      }
-
       addItemForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = newItemName.value.trim();
@@ -1549,27 +1445,15 @@
           renderMenu(true);
           await refreshAll();
         } catch (err) {
-          if (err && err.code === "AUTH") {
-            handleFetchError(err);
-          } else {
-            addItemMsg.className = "add-item-msg err";
-            addItemMsg.textContent = err && err.message ? err.message : "Could not add menu item.";
-          }
+          addItemMsg.className = "add-item-msg err";
+          addItemMsg.textContent = err && err.message ? err.message : "Could not add menu item.";
         } finally {
           addItemBtn.disabled = false;
         }
       });
 
-      changeKeyBtn.addEventListener("click", openKeyPrompt);
-      bannerKeyBtn.addEventListener("click", openKeyPrompt);
-
-      if (apiKey) {
-        showApp();
-        refreshAll();
-        startPolling();
-      } else {
-        showAuth("");
-      }
+      refreshAll();
+      startPolling();
     })();
   </script>
 </body>
