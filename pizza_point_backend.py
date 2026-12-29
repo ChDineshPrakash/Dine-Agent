@@ -62,10 +62,11 @@ call_sync_task: Optional[asyncio.Task] = None
 last_manual_sync_ts: float = 0.0
 MIN_SYNC_COOLDOWN_SECONDS = 10.0
 
-# Lightweight in-memory TTL cache to prevent exhausting Firebase Spark free-tier read quotas
+# In-memory TTL cache to keep Firebase Spark free-tier reads near zero.
+# Every write endpoint invalidates its cache immediately, so updates appear live.
 _cache: dict[str, tuple[float, Any]] = {}
-MENU_CACHE_TTL = 60.0
-ORDERS_CACHE_TTL = 15.0
+MENU_CACHE_TTL = 600.0
+ORDERS_CACHE_TTL = 300.0
 
 
 def _cache_get(key: str) -> Any:
@@ -376,9 +377,9 @@ async def on_startup() -> None:
     )
 
     try:
-        interval = int(os.environ.get("CALL_SYNC_INTERVAL_SECONDS", "300").strip())
+        interval = int(os.environ.get("CALL_SYNC_INTERVAL_SECONDS", "900").strip())
     except ValueError:
-        interval = 300
+        interval = 900
     if interval > 0 and provider_config.sarvam_configured:
         call_sync_task = asyncio.create_task(_periodic_call_sync_loop(interval))
 

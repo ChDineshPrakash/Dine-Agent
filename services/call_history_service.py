@@ -634,6 +634,15 @@ class CallHistoryRepository:
         self._get_sqlite_conn = get_sqlite_conn
         self.local_recordings_dir = local_recordings_dir
         self.config = config or ProviderConfig()
+        # In-memory cache keyed by restaurant_id to avoid repeated Firestore collection streams
+        self._calls_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._calls_cache_ttl = 300.0
+
+    def invalidate_cache(self, restaurant_id: Optional[str] = None) -> None:
+        if restaurant_id:
+            self._calls_cache.pop(restaurant_id, None)
+        else:
+            self._calls_cache.clear()
 
     def init_sqlite_table(self, conn: sqlite3.Connection) -> None:
         conn.execute(
@@ -776,6 +785,7 @@ class CallHistoryRepository:
         fs = self._get_firestore()
         if fs is not None:
             fs.collection("call_history").document(safe_doc_id(call_id)).set(merged)
+            self.invalidate_cache(restaurant_id)
             return merged
 
         with self._get_sqlite_conn() as conn:
@@ -854,9 +864,14 @@ class CallHistoryRepository:
         )
 
     def _list_all_raw(self, restaurant_id: Optional[str] = None) -> list[dict[str, Any]]:
+        import time as _time
+
         target_rest = restaurant_id or get_restaurant_id()
         fs = self._get_firestore()
         if fs is not None:
+            cached = self._calls_cache.get(target_rest)
+            if cached and _time.monotonic() < cached[0]:
+                return list(cached[1])
             docs = []
             for snap in fs.collection("call_history").stream():
                 data = snap.to_dict() or {}
@@ -865,7 +880,8 @@ class CallHistoryRepository:
                 if isinstance(data.get("transcript"), str):
                     data["transcript"] = normalize_transcript_messages(data["transcript"])
                 docs.append(data)
-            return docs
+            self._calls_cache[target_rest] = (_time.monotonic() + self._calls_cache_ttl, docs)
+            return list(docs)
 
         with self._get_sqlite_conn() as conn:
             rows = conn.execute(
@@ -1070,6 +1086,7 @@ class CallHistoryRepository:
                     "updated_at": record["updated_at"],
                 }
             )
+            self.invalidate_cache(record.get("restaurant_id") or get_restaurant_id())
             return True
 
         with self._get_sqlite_conn() as conn:
@@ -1119,6 +1136,7 @@ class CallHistoryRepository:
         fs = self._get_firestore()
         if fs is not None:
             fs.collection("call_history").document(safe_doc_id(call_id)).delete()
+            self.invalidate_cache(target_rest)
             return True
 
         with self._get_sqlite_conn() as conn:
