@@ -62,6 +62,54 @@ call_sync_task: Optional[asyncio.Task] = None
 last_manual_sync_ts: float = 0.0
 MIN_SYNC_COOLDOWN_SECONDS = 10.0
 
+# Lightweight in-memory TTL cache to prevent exhausting Firebase Spark free-tier read quotas
+_cache: dict[str, tuple[float, Any]] = {}
+MENU_CACHE_TTL = 60.0
+ORDERS_CACHE_TTL = 15.0
+
+
+def _cache_get(key: str) -> Any:
+    entry = _cache.get(key)
+    if not entry:
+        return None
+    expires_at, value = entry
+    if time.monotonic() >= expires_at:
+        _cache.pop(key, None)
+        return None
+    return value
+
+
+def _cache_set(key: str, value: Any, ttl: float) -> Any:
+    _cache[key] = (time.monotonic() + ttl, value)
+    return value
+
+
+def _cache_invalidate(*keys: str) -> None:
+    for k in keys:
+        _cache.pop(k, None)
+
+
+def _is_quota_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "quota exceeded" in text or "resourceexhausted" in text or "429" in text
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    if _is_quota_error(exc):
+        print(f"[QUOTA 503] {request.method} {request.url.path}: {exc}", flush=True)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Firebase daily free read quota reached. It resets at 1:30 PM IST (midnight PT). Please wait or upgrade Firebase to Blaze."
+            },
+        )
+    print(f"[ERROR 500] {request.method} {request.url.path}: {exc}", flush=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error: {type(exc).__name__}"},
+    )
+
 
 def reject(status_code: int, reason: str) -> None:
     print(f"[REJECTED {status_code}] {reason}", flush=True)
@@ -388,9 +436,12 @@ def get_stock_map(conn: sqlite3.Connection) -> dict[str, bool]:
 
 
 def firestore_get_menu_docs() -> list[dict[str, Any]]:
+    cached = _cache_get("menu_docs")
+    if cached is not None:
+        return cached
     docs = [doc.to_dict() for doc in firestore_db.collection("menu_items").stream()]
     docs.sort(key=lambda d: (int(d.get("sort_order", 10_000)), str(d.get("name", ""))))
-    return docs
+    return _cache_set("menu_docs", docs, MENU_CACHE_TTL)
 
 
 def parse_and_validate_items(
@@ -504,6 +555,7 @@ async def add_menu_item(request: Request):
                 "sort_order": next_sort,
             }
         )
+        _cache_invalidate("menu_docs")
         return {"name": canonical_name, "price": price, "available": True}
 
     with get_db() as conn:
@@ -657,6 +709,7 @@ async def create_order(request: Request):
             return next_id, total
 
         order_id, final_total = _place_in_txn(transaction)
+        _cache_invalidate("orders_list")
         try:
             call_repo.link_order(call_id, order_id, customer_name=name, customer_phone=phone or "")
         except Exception as exc:
@@ -723,9 +776,12 @@ async def create_order(request: Request):
 @app.get("/orders", dependencies=[Depends(verify_api_key)])
 def get_orders():
     if firestore_db is not None:
+        cached = _cache_get("orders_list")
+        if cached is not None:
+            return cached
         docs = [doc.to_dict() for doc in firestore_db.collection("orders").stream()]
         docs.sort(key=lambda r: int(r.get("id", 0)), reverse=True)
-        return [
+        result = [
             {
                 "id": int(r.get("id", 0)),
                 "name": r.get("name", ""),
@@ -738,6 +794,7 @@ def get_orders():
             }
             for r in docs
         ]
+        return _cache_set("orders_list", result, ORDERS_CACHE_TTL)
 
     with get_db() as conn:
         rows = conn.execute(
@@ -778,6 +835,7 @@ def update_order_status(order_id: int, status: str):
         if not ref.get().exists:
             reject(404, f"Order not found: id={order_id}")
         ref.update({"status": canonical_status})
+        _cache_invalidate("orders_list")
         return {"id": order_id, "status": canonical_status}
 
     with get_db() as conn:
@@ -818,6 +876,7 @@ def update_stock(name: str, available: str):
         if not ref.get().exists:
             reject(400, f"Unknown menu item: '{name}'")
         ref.update({"available": is_available})
+        _cache_invalidate("menu_docs")
         return {canonical_name: is_available}
 
     with get_db() as conn:

@@ -1587,7 +1587,7 @@
 
   <script>
     (() => {
-      const REFRESH_MS = 3000;
+      const REFRESH_MS = 15000;
       const NEW_HIGHLIGHT_MS = 9000;
       const STATUSES = ["New", "Preparing", "Delivered"];
       const API_BASE = "/dashboard/api";
@@ -2178,13 +2178,19 @@
         topItemsContainer.replaceChildren(frag);
       }
 
-      function handleFetchError() {
-        setConn("error", "Offline");
-        showBanner("warn", "Server offline or unreachable. Retrying every 3 seconds…");
+      function handleFetchError(err) {
+        const msg = err && err.message ? String(err.message) : "";
+        if (msg.toLowerCase().includes("quota")) {
+          setConn("error", "Quota hit");
+          showBanner("warn", msg);
+        } else {
+          setConn("error", "Offline");
+          showBanner("warn", "Server offline or unreachable. Retrying every 15 seconds…");
+        }
       }
 
       async function refreshAll() {
-        if (isFetching) return;
+        if (isFetching || document.hidden) return;
         isFetching = true;
         try {
           const [ordersData, stockData, menuData] = await Promise.all([
@@ -2194,7 +2200,7 @@
           ]);
 
           hideBanner();
-          setConn("live", "Live • 3s");
+          setConn("live", "Live • 15s");
 
           const now = Date.now();
           if (Array.isArray(ordersData)) {
@@ -2255,7 +2261,7 @@
       // Call History & Conversation Monitoring
       // -----------------------------------------------------------------
       const CALLS_PAGE_SIZE = 20;
-      const CALLS_POLL_MS = 10000;
+      const CALLS_POLL_MS = 30000;
       let callsPage = 1;
       let callsItems = [];
       let callsHasMore = false;
