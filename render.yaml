@@ -10,6 +10,41 @@ services:
         value: 3.12.7
       - key: API_KEY
         sync: false
+      # Optional: Firebase Cloud Firestore credentials JSON (entire service account JSON)
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+      # Optional: Private Firebase Storage bucket for call recordings (e.g. your-project.appspot.com)
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      # Optional: Sarvam AI Samvaad Voice Agent Analytics API
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_ORG_ID
+        sync: false
+      - key: SARVAM_WORKSPACE_ID
+        sync: false
+      - key: SARVAM_APP_ID
+        sync: false
+      - key: SARVAM_WEBHOOK_SECRET
+        sync: false
+      # Optional: Exotel API & status callback webhook
+      - key: EXOTEL_ACCOUNT_SID
+        sync: false
+      - key: EXOTEL_API_KEY
+        sync: false
+      - key: EXOTEL_API_TOKEN
+        sync: false
+      - key: EXOTEL_WEBHOOK_SECRET
+        sync: false
+      # Optional: Periodic Sarvam call sync interval in seconds (0 disables)
+      - key: CALL_SYNC_INTERVAL_SECONDS
+        value: "300"
+      # Optional: Recording retention policy in days
+      - key: CALL_RECORDING_RETENTION_DAYS
+        value: "90"
+      # Optional: Multi-restaurant isolation identifier
+      - key: RESTAURANT_ID
+        value: "default"
       # Optional: if you attach a Render Persistent Disk mounted at /var/data,
       # set DB_PATH to /var/data/orders.db so orders survive restarts & deploys.
       # - key: DB_PATH

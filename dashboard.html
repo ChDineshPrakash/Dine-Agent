@@ -817,6 +817,482 @@
       display: none !important;
     }
 
+    /* App layout with sidebar */
+    .app-shell {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 224px 1fr;
+      gap: 20px;
+      padding: 18px 16px 48px;
+      align-items: start;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 78px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 650;
+      padding: 10px 12px;
+      border-radius: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn:hover {
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    .nav-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+
+    .main-content {
+      min-width: 0;
+    }
+
+    /* Call History */
+    .calls-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .calls-kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .calls-kpi-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .calls-kpi-value {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+    }
+
+    .calls-toolbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-columns: 1.5fr 145px 135px 135px auto auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .calls-toolbar .input,
+    .calls-toolbar select {
+      padding: 9px 11px;
+      font-size: 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+
+    .calls-toolbar .input:focus,
+    .calls-toolbar select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(217, 56, 41, 0.12);
+    }
+
+    .btn-accent-sm {
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 650;
+      padding: 9px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-accent-sm:hover {
+      background: var(--accent-dark);
+    }
+
+    .btn-accent-sm:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    .calls-table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+
+    .calls-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 820px;
+      font-size: 13px;
+    }
+
+    .calls-table th {
+      text-align: left;
+      padding: 12px 14px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .calls-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .calls-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .calls-table tbody tr {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    .calls-table tbody tr:hover {
+      background: #fdf8f2;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .pill.completed, .pill.placed {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .pill.failed {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+
+    .pill.missed {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .pill.not-placed {
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .pill.lang-telugu {
+      background: #eef2ff;
+      color: #3730a3;
+    }
+
+    .pill.lang-english {
+      background: #ecfeff;
+      color: #155e75;
+    }
+
+    .pill.lang-other {
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .load-more-wrap {
+      margin-top: 14px;
+      text-align: center;
+    }
+
+    .notice-bar {
+      background: var(--amber-soft);
+      border: 1px solid #f3d7af;
+      color: var(--amber);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .notice-bar.show {
+      display: block;
+    }
+
+    /* Call detail modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(34, 28, 24, 0.48);
+      backdrop-filter: blur(2px);
+      display: flex;
+      justify-content: flex-end;
+      padding: 0;
+    }
+
+    .modal-drawer {
+      width: min(680px, 100vw);
+      height: 100vh;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 28px rgba(0, 0, 0, 0.14);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 16px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .detail-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .detail-card h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    .info-item-label {
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .info-item-val {
+      font-size: 14px;
+      font-weight: 650;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .audio-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .audio-wrap audio {
+      width: 100%;
+    }
+
+    .transcript-tools {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+
+    .transcript-tools .input {
+      flex: 1;
+      min-width: 160px;
+      padding: 8px 11px;
+      font-size: 13px;
+    }
+
+    .chat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 420px;
+      overflow-y: auto;
+      padding: 4px 2px;
+    }
+
+    .chat-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 86%;
+    }
+
+    .chat-row.customer {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .chat-row.assistant {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .chat-row.unknown {
+      align-self: center;
+      max-width: 95%;
+    }
+
+    .chat-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+      padding: 0 4px;
+    }
+
+    .chat-bubble {
+      padding: 10px 13px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .chat-row.customer .chat-bubble {
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .chat-row.assistant .chat-bubble {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .chat-row.unknown .chat-bubble {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px dashed var(--border);
+    }
+
+    .chat-bubble.match-highlight {
+      outline: 2px solid #f59e0b;
+      outline-offset: 2px;
+    }
+
+    .assoc-order-actions {
+      margin-top: 12px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .order-card.jump-highlight {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(217, 56, 41, 0.22);
+    }
+
+    @media (max-width: 980px) {
+      .calls-toolbar {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        gap: 12px;
+        padding: 12px 12px 40px;
+      }
+      .sidebar {
+        position: static;
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 6px;
+        gap: 4px;
+      }
+      .nav-btn {
+        width: auto;
+        white-space: nowrap;
+        padding: 8px 12px;
+        font-size: 13px;
+      }
+    }
+
     @media (max-width: 560px) {
       .topbar-inner {
         padding: 12px;
@@ -830,6 +1306,9 @@
       }
       .status-controls {
         justify-content: flex-start;
+      }
+      .calls-toolbar {
+        grid-template-columns: 1fr;
       }
     }
   </style>
@@ -853,17 +1332,31 @@
     </div>
   </header>
 
-  <main class="container">
-    <section id="appView">
-      <div id="statusBanner" class="banner" role="alert">
-        <span id="statusBannerText"></span>
-      </div>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Dashboard navigation">
+      <button class="nav-btn tab-btn active" data-tab="orders" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+        Orders
+      </button>
+      <button class="nav-btn tab-btn" data-tab="menu" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        Menu
+      </button>
+      <button class="nav-btn tab-btn" data-tab="summary" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        Summary
+      </button>
+      <button class="nav-btn tab-btn" data-tab="calls" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        Call History
+      </button>
+    </aside>
 
-      <nav class="tabs" aria-label="Dashboard sections">
-        <button class="tab-btn active" data-tab="orders" type="button">Orders</button>
-        <button class="tab-btn" data-tab="menu" type="button">Menu</button>
-        <button class="tab-btn" data-tab="summary" type="button">Summary</button>
-      </nav>
+    <main class="main-content">
+      <section id="appView">
+        <div id="statusBanner" class="banner" role="alert">
+          <span id="statusBannerText"></span>
+        </div>
 
       <!-- Orders Tab -->
       <section id="tab-orders" class="panel active">
@@ -931,9 +1424,131 @@
             <span>Items will rank here as orders arrive in IST.</span>
           </div>
         </div>
+      <!-- Call History Tab -->
+      <section id="tab-calls" class="panel">
+        <div id="callsProviderNotice" class="notice-bar"></div>
+
+        <div class="calls-kpi-grid">
+          <div class="calls-kpi-card">
+            <div class="calls-kpi-label">Total Calls</div>
+            <div id="callsStatTotal" class="calls-kpi-value">0</div>
+          </div>
+          <div class="calls-kpi-card">
+            <div class="calls-kpi-label">Successful Calls</div>
+            <div id="callsStatSuccess" class="calls-kpi-value">0</div>
+          </div>
+          <div class="calls-kpi-card">
+            <div class="calls-kpi-label">Orders Placed</div>
+            <div id="callsStatOrders" class="calls-kpi-value">0</div>
+          </div>
+          <div class="calls-kpi-card">
+            <div class="calls-kpi-label">Missed / Failed</div>
+            <div id="callsStatMissed" class="calls-kpi-value">0</div>
+          </div>
+          <div class="calls-kpi-card">
+            <div class="calls-kpi-label">Total Duration</div>
+            <div id="callsStatDuration" class="calls-kpi-value">0s</div>
+          </div>
+        </div>
+
+        <div class="calls-toolbar">
+          <input id="callsSearchInput" class="input" type="search" placeholder="Search phone or Call ID…" />
+          <input id="callsDateInput" class="input" type="date" aria-label="Filter by date" />
+          <select id="callsStatusSelect" aria-label="Filter by call status">
+            <option value="all">All statuses</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+            <option value="missed">Missed</option>
+          </select>
+          <select id="callsLanguageSelect" aria-label="Filter by language">
+            <option value="all">All languages</option>
+            <option value="Telugu">Telugu</option>
+            <option value="English">English</option>
+            <option value="Other">Other</option>
+          </select>
+          <button id="callsClearBtn" class="btn-ghost" type="button">Clear</button>
+          <button id="callsSyncBtn" class="btn-accent-sm" type="button">Sync Now</button>
+        </div>
+
+        <div id="callsTableWrap" class="calls-table-wrap hidden">
+          <table class="calls-table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Call ID</th>
+                <th>Start Time (IST)</th>
+                <th>Duration</th>
+                <th>Language</th>
+                <th>Call Status</th>
+                <th>Order</th>
+                <th>Order ID</th>
+              </tr>
+            </thead>
+            <tbody id="callsTableBody"></tbody>
+          </table>
+        </div>
+
+        <div id="callsEmpty" class="empty-state">
+          <strong id="callsEmptyTitle">No calls recorded yet</strong>
+          <span id="callsEmptySub">Incoming calls synced from Sarvam AI or Exotel will appear here automatically.</span>
+        </div>
+
+        <div id="callsLoadMoreWrap" class="load-more-wrap hidden">
+          <button id="callsLoadMoreBtn" class="btn-ghost" type="button">Load More</button>
+        </div>
       </section>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
+
+  <!-- Call Detail Drawer -->
+  <div id="callDetailBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Call Details">
+    <div class="modal-drawer">
+      <div class="modal-head">
+        <h2 id="callDetailTitle">Call Details</h2>
+        <button id="callDetailCloseBtn" class="btn-ghost" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="callDetailLoading" class="empty-state hidden">
+          <strong>Loading call details…</strong>
+        </div>
+
+        <div id="callDetailContent">
+          <div class="detail-card">
+            <h3>A. Call Information</h3>
+            <div id="callInfoGrid" class="info-grid"></div>
+          </div>
+
+          <div class="detail-card" style="margin-top:16px">
+            <h3>B. Call Recording</h3>
+            <div id="callRecordingArea" class="audio-wrap"></div>
+          </div>
+
+          <div class="detail-card" style="margin-top:16px">
+            <h3>C. Conversation Transcript</h3>
+            <div class="transcript-tools">
+              <input id="transcriptSearchInput" class="input" type="search" placeholder="Search transcript…" />
+              <span id="transcriptSearchCount" style="font-size:12px;color:var(--muted)"></span>
+              <button id="copyTranscriptBtn" class="btn-ghost" type="button">Copy</button>
+              <button id="downloadTranscriptBtn" class="btn-ghost" type="button">Download TXT</button>
+            </div>
+            <div id="transcriptChatList" class="chat-list"></div>
+            <div id="transcriptEmpty" class="empty-state hidden" style="padding:22px 14px">
+              <strong>Transcript not available for this call.</strong>
+            </div>
+          </div>
+
+          <div id="assocOrderCard" class="detail-card hidden" style="margin-top:16px">
+            <h3>D. Associated Order</h3>
+            <div id="assocOrderBody"></div>
+            <div class="assoc-order-actions">
+              <button id="openAssocOrderBtn" class="btn-accent-sm" type="button">Open Order in Dashboard</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script>
     (() => {
@@ -1593,7 +2208,504 @@
         document.querySelectorAll(".panel").forEach((panel) => {
           panel.classList.toggle("active", panel.id === `tab-${tabName}`);
         });
+        if (tabName === "calls") {
+          loadCalls(1, false);
+          startCallsPolling();
+        } else {
+          stopCallsPolling();
+        }
       }
+
+      // -----------------------------------------------------------------
+      // Call History & Conversation Monitoring
+      // -----------------------------------------------------------------
+      const CALLS_PAGE_SIZE = 20;
+      const CALLS_POLL_MS = 10000;
+      let callsPage = 1;
+      let callsItems = [];
+      let callsHasMore = false;
+      let callsPollTimer = null;
+      let callsFetching = false;
+      let lastCallsSig = "";
+      let activeCallDetail = null;
+
+      const callsProviderNotice = el("callsProviderNotice");
+      const callsStatTotal = el("callsStatTotal");
+      const callsStatSuccess = el("callsStatSuccess");
+      const callsStatOrders = el("callsStatOrders");
+      const callsStatMissed = el("callsStatMissed");
+      const callsStatDuration = el("callsStatDuration");
+      const callsSearchInput = el("callsSearchInput");
+      const callsDateInput = el("callsDateInput");
+      const callsStatusSelect = el("callsStatusSelect");
+      const callsLanguageSelect = el("callsLanguageSelect");
+      const callsClearBtn = el("callsClearBtn");
+      const callsSyncBtn = el("callsSyncBtn");
+      const callsTableWrap = el("callsTableWrap");
+      const callsTableBody = el("callsTableBody");
+      const callsEmpty = el("callsEmpty");
+      const callsEmptyTitle = el("callsEmptyTitle");
+      const callsEmptySub = el("callsEmptySub");
+      const callsLoadMoreWrap = el("callsLoadMoreWrap");
+      const callsLoadMoreBtn = el("callsLoadMoreBtn");
+
+      const callDetailBackdrop = el("callDetailBackdrop");
+      const callDetailTitle = el("callDetailTitle");
+      const callDetailCloseBtn = el("callDetailCloseBtn");
+      const callDetailLoading = el("callDetailLoading");
+      const callDetailContent = el("callDetailContent");
+      const callInfoGrid = el("callInfoGrid");
+      const callRecordingArea = el("callRecordingArea");
+      const transcriptSearchInput = el("transcriptSearchInput");
+      const transcriptSearchCount = el("transcriptSearchCount");
+      const copyTranscriptBtn = el("copyTranscriptBtn");
+      const downloadTranscriptBtn = el("downloadTranscriptBtn");
+      const transcriptChatList = el("transcriptChatList");
+      const transcriptEmpty = el("transcriptEmpty");
+      const assocOrderCard = el("assocOrderCard");
+      const assocOrderBody = el("assocOrderBody");
+      const openAssocOrderBtn = el("openAssocOrderBtn");
+
+      function formatDuration(seconds) {
+        const s = Math.max(0, Math.round(Number(seconds) || 0));
+        if (s < 60) return `${s}s`;
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const rem = s % 60;
+        if (h > 0) return `${h}h ${m}m ${rem}s`;
+        return `${m}m ${rem}s`;
+      }
+
+      function stopCallsPolling() {
+        if (callsPollTimer) {
+          clearInterval(callsPollTimer);
+          callsPollTimer = null;
+        }
+      }
+
+      function startCallsPolling() {
+        stopCallsPolling();
+        callsPollTimer = setInterval(() => {
+          if (activeTab === "calls" && callDetailBackdrop.classList.contains("hidden")) {
+            loadCalls(1, false);
+          }
+        }, CALLS_POLL_MS);
+      }
+
+      function renderCallsStats(stats) {
+        callsStatTotal.textContent = String(stats.total_calls || 0);
+        callsStatSuccess.textContent = String(stats.successful_calls || 0);
+        callsStatOrders.textContent = String(stats.orders_placed || 0);
+        callsStatMissed.textContent = String(stats.missed_failed_calls || 0);
+        callsStatDuration.textContent = formatDuration(stats.total_duration_seconds || 0);
+      }
+
+      function renderCallsTable(items, total) {
+        if (!items || items.length === 0) {
+          callsTableWrap.classList.add("hidden");
+          callsEmpty.classList.remove("hidden");
+          callsEmptyTitle.textContent = "No matching calls";
+          callsEmptySub.textContent = "Try adjusting filters or sync calls from Sarvam AI.";
+          callsLoadMoreWrap.classList.add("hidden");
+          return;
+        }
+
+        callsTableWrap.classList.remove("hidden");
+        callsEmpty.classList.add("hidden");
+        const frag = document.createDocumentFragment();
+
+        items.forEach((c) => {
+          const tr = document.createElement("tr");
+          tr.addEventListener("click", () => openCallDetail(c.call_id));
+
+          // Customer (masked phone + name)
+          const tdCust = document.createElement("td");
+          const nm = document.createElement("div");
+          nm.style.fontWeight = "700";
+          nm.textContent = c.customer_name || "Unknown Caller";
+          const ph = document.createElement("div");
+          ph.className = "mono";
+          ph.style.color = "var(--muted)";
+          ph.textContent = c.customer_phone_masked || "No phone";
+          tdCust.appendChild(nm);
+          tdCust.appendChild(ph);
+
+          // Call ID
+          const tdId = document.createElement("td");
+          tdId.className = "mono";
+          tdId.textContent = c.call_id.length > 22 ? c.call_id.slice(0, 22) + "…" : c.call_id;
+          tdId.title = c.call_id;
+
+          // Start Time IST
+          const tdStart = document.createElement("td");
+          tdStart.textContent = formatIstTime(c.started_at);
+
+          // Duration
+          const tdDur = document.createElement("td");
+          tdDur.textContent = formatDuration(c.duration_seconds);
+
+          // Language
+          const tdLang = document.createElement("td");
+          const langPill = document.createElement("span");
+          const langKey = (c.language || "Other").toLowerCase();
+          langPill.className = "pill " + (langKey === "telugu" ? "lang-telugu" : langKey === "english" ? "lang-english" : "lang-other");
+          langPill.textContent = c.language || "Other";
+          tdLang.appendChild(langPill);
+
+          // Call Status
+          const tdStatus = document.createElement("td");
+          const stPill = document.createElement("span");
+          const stKey = (c.call_status || "completed").toLowerCase();
+          stPill.className = "pill " + stKey;
+          stPill.textContent = stKey.charAt(0).toUpperCase() + stKey.slice(1);
+          tdStatus.appendChild(stPill);
+
+          // Order Status
+          const tdOrdSt = document.createElement("td");
+          const ordPill = document.createElement("span");
+          const placed = c.order_status === "Placed";
+          ordPill.className = "pill " + (placed ? "placed" : "not-placed");
+          ordPill.textContent = placed ? "Placed" : "Not Placed";
+          tdOrdSt.appendChild(ordPill);
+
+          // Order ID
+          const tdOrdId = document.createElement("td");
+          tdOrdId.className = "mono";
+          tdOrdId.textContent = c.order_id ? `#${c.order_id}` : "—";
+
+          tr.appendChild(tdCust);
+          tr.appendChild(tdId);
+          tr.appendChild(tdStart);
+          tr.appendChild(tdDur);
+          tr.appendChild(tdLang);
+          tr.appendChild(tdStatus);
+          tr.appendChild(tdOrdSt);
+          tr.appendChild(tdOrdId);
+          frag.appendChild(tr);
+        });
+
+        callsTableBody.replaceChildren(frag);
+        callsLoadMoreWrap.classList.toggle("hidden", !callsHasMore);
+        callsLoadMoreBtn.textContent = `Load More (${items.length} of ${total})`;
+      }
+
+      async function loadCalls(page = 1, append = false) {
+        if (callsFetching) return;
+        callsFetching = true;
+        try {
+          const params = new URLSearchParams();
+          params.set("page", String(page));
+          params.set("page_size", String(CALLS_PAGE_SIZE));
+          if (callsDateInput.value) params.set("date", callsDateInput.value);
+          if (callsStatusSelect.value !== "all") params.set("status", callsStatusSelect.value);
+          if (callsLanguageSelect.value !== "all") params.set("language", callsLanguageSelect.value);
+          if (callsSearchInput.value.trim()) params.set("search", callsSearchInput.value.trim());
+
+          const data = await apiFetch(`/call-history?${params.toString()}`);
+
+          if (data.providers && !data.providers.sarvam_analytics && !data.providers.exotel_api) {
+            callsProviderNotice.classList.add("show");
+            callsProviderNotice.textContent =
+              "Automatic provider sync needs SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID, and SARVAM_APP_ID on Render. Calls linked to orders and webhooks still appear here.";
+          } else {
+            callsProviderNotice.classList.remove("show");
+          }
+
+          renderCallsStats(data.stats || {});
+          callsPage = data.page || 1;
+          callsHasMore = Boolean(data.has_more);
+          const incoming = Array.isArray(data.items) ? data.items : [];
+          callsItems = append ? callsItems.concat(incoming) : incoming;
+
+          const sig =
+            callsItems.map((c) => `${c.call_id}:${c.call_status}:${c.duration_seconds}:${c.order_id}:${c.transcript_count}`).join(",") +
+            `|${data.total}|${callsHasMore}`;
+          if (append || sig !== lastCallsSig) {
+            lastCallsSig = sig;
+            renderCallsTable(callsItems, data.total || callsItems.length);
+          }
+        } catch (err) {
+          callsProviderNotice.classList.add("show");
+          callsProviderNotice.textContent =
+            err && err.message ? `Could not load call history: ${err.message}` : "Could not load call history.";
+        } finally {
+          callsFetching = false;
+        }
+      }
+
+      function encodePathSegment(id) {
+        return String(id).split("/").map(encodeURIComponent).join("/");
+      }
+
+      function renderTranscript(messages, queryText = "") {
+        const q = queryText.trim().toLowerCase();
+        if (!Array.isArray(messages) || messages.length === 0) {
+          transcriptChatList.classList.add("hidden");
+          transcriptEmpty.classList.remove("hidden");
+          transcriptSearchCount.textContent = "";
+          return;
+        }
+
+        transcriptChatList.classList.remove("hidden");
+        transcriptEmpty.classList.add("hidden");
+        const frag = document.createDocumentFragment();
+        let matchCount = 0;
+
+        messages.forEach((m) => {
+          const role = m.role === "customer" ? "customer" : m.role === "assistant" ? "assistant" : "unknown";
+          const row = document.createElement("div");
+          row.className = `chat-row ${role}`;
+
+          const meta = document.createElement("div");
+          meta.className = "chat-meta";
+          const speakerLabel = role === "customer" ? "Customer" : role === "assistant" ? "DINEAGENT AI" : "Transcript";
+          meta.textContent = m.timestamp ? `${speakerLabel} • ${formatIstTime(m.timestamp)}` : speakerLabel;
+
+          const bubble = document.createElement("div");
+          bubble.className = "chat-bubble";
+          const content = String(m.content || "");
+          bubble.textContent = content;
+
+          if (q && content.toLowerCase().includes(q)) {
+            bubble.classList.add("match-highlight");
+            matchCount += 1;
+          }
+
+          row.appendChild(meta);
+          row.appendChild(bubble);
+          frag.appendChild(row);
+        });
+
+        transcriptChatList.replaceChildren(frag);
+        transcriptSearchCount.textContent = q ? `${matchCount} match${matchCount === 1 ? "" : "es"}` : "";
+      }
+
+      function formatTranscriptPlainText(detail) {
+        const lines = [
+          `Call ID: ${detail.call_id}`,
+          `Customer: ${detail.customer_name || "Unknown"} (${detail.customer_phone_masked || "N/A"})`,
+          `Start (IST): ${detail.started_at ? formatIstTime(detail.started_at) : "N/A"}`,
+          `Language: ${detail.language || "Other"}`,
+          `Status: ${detail.call_status || "completed"}`,
+          "",
+          "--- Conversation Transcript ---",
+        ];
+        (detail.transcript || []).forEach((m) => {
+          const who = m.role === "customer" ? "Customer" : m.role === "assistant" ? "DINEAGENT AI" : "Speaker";
+          const ts = m.timestamp ? ` [${formatIstTime(m.timestamp)}]` : "";
+          lines.push(`${who}${ts}: ${m.content || ""}`);
+        });
+        return lines.join("\n");
+      }
+
+      async function openCallDetail(callId) {
+        activeCallDetail = null;
+        transcriptSearchInput.value = "";
+        transcriptSearchCount.textContent = "";
+        callDetailTitle.textContent = "Call Details";
+        callDetailLoading.classList.remove("hidden");
+        callDetailContent.classList.add("hidden");
+        callDetailBackdrop.classList.remove("hidden");
+
+        try {
+          const detail = await apiFetch(`/call-history/${encodePathSegment(callId)}`);
+          activeCallDetail = detail;
+          callDetailTitle.textContent = detail.customer_name
+            ? `Call • ${detail.customer_name}`
+            : "Call Details";
+
+          // A. Call Information
+          const infoFields = [
+            ["Call ID", detail.call_id || "—"],
+            ["Customer Number", detail.customer_phone_masked || "—"],
+            ["Start Time (IST)", detail.started_at ? formatIstTime(detail.started_at) : "—"],
+            ["End Time (IST)", detail.ended_at ? formatIstTime(detail.ended_at) : "—"],
+            ["Duration", formatDuration(detail.duration_seconds)],
+            ["Call Status", (detail.call_status || "—").toUpperCase()],
+            ["Detected Language", detail.language || "Other"],
+            ["Order ID", detail.order_id ? `#${detail.order_id}` : "Not Placed"],
+          ];
+          const infoFrag = document.createDocumentFragment();
+          infoFields.forEach(([k, v]) => {
+            const box = document.createElement("div");
+            const lbl = document.createElement("div");
+            lbl.className = "info-item-label";
+            lbl.textContent = k;
+            const val = document.createElement("div");
+            val.className = "info-item-val";
+            val.textContent = String(v);
+            box.appendChild(lbl);
+            box.appendChild(val);
+            infoFrag.appendChild(box);
+          });
+          callInfoGrid.replaceChildren(infoFrag);
+
+          // B. Call Recording
+          callRecordingArea.replaceChildren();
+          if (detail.recording_available) {
+            const recUrl = `${API_BASE}/call-history/${encodePathSegment(detail.call_id)}/recording`;
+            const audio = document.createElement("audio");
+            audio.controls = true;
+            audio.preload = "metadata";
+            audio.src = recUrl;
+            const dlLink = document.createElement("a");
+            dlLink.className = "btn-ghost";
+            dlLink.style.alignSelf = "flex-start";
+            dlLink.style.textDecoration = "none";
+            dlLink.href = `${recUrl}?download=true`;
+            dlLink.textContent = "Download Recording";
+            callRecordingArea.appendChild(audio);
+            callRecordingArea.appendChild(dlLink);
+          } else {
+            const msg = document.createElement("div");
+            msg.style.color = "var(--muted)";
+            msg.style.fontSize = "14px";
+            msg.textContent = "Recording not available for this call.";
+            callRecordingArea.appendChild(msg);
+          }
+
+          // C. Transcript
+          renderTranscript(detail.transcript || []);
+
+          // D. Associated Order
+          if (detail.associated_order) {
+            const ord = detail.associated_order;
+            assocOrderCard.classList.remove("hidden");
+            assocOrderBody.replaceChildren();
+
+            const list = document.createElement("ul");
+            list.className = "items-list";
+            parseOrderItems(ord.items).forEach((item) => {
+              const li = document.createElement("li");
+              const nm = document.createElement("span");
+              nm.className = "item-name";
+              nm.textContent = item.name ? String(item.name) : "";
+              const qt = document.createElement("span");
+              qt.className = "item-qty";
+              qt.textContent = `× ${item.qty != null ? item.qty : ""}`;
+              li.appendChild(nm);
+              li.appendChild(qt);
+              list.appendChild(li);
+            });
+
+            const metaGrid = document.createElement("div");
+            metaGrid.className = "info-grid";
+            metaGrid.style.marginTop = "12px";
+            [
+              ["Order ID", `#${ord.id}`],
+              ["Delivery Address", ord.address || "—"],
+              ["Total Amount", formatRupees(ord.total)],
+              ["Order Status", ord.status || "—"],
+            ].forEach(([k, v]) => {
+              const box = document.createElement("div");
+              const lbl = document.createElement("div");
+              lbl.className = "info-item-label";
+              lbl.textContent = k;
+              const val = document.createElement("div");
+              val.className = "info-item-val";
+              val.textContent = String(v);
+              box.appendChild(lbl);
+              box.appendChild(val);
+              metaGrid.appendChild(box);
+            });
+
+            assocOrderBody.appendChild(list);
+            assocOrderBody.appendChild(metaGrid);
+
+            openAssocOrderBtn.onclick = () => {
+              callDetailBackdrop.classList.add("hidden");
+              statusFilter = "All";
+              switchTab("orders");
+              renderOrders(true);
+              const ref = orderCards.get(ord.id);
+              if (ref && ref.card) {
+                ref.card.scrollIntoView({ behavior: "smooth", block: "center" });
+                ref.card.classList.add("jump-highlight");
+                setTimeout(() => ref.card.classList.remove("jump-highlight"), 2800);
+              }
+            };
+          } else {
+            assocOrderCard.classList.add("hidden");
+          }
+
+          callDetailLoading.classList.add("hidden");
+          callDetailContent.classList.remove("hidden");
+        } catch (err) {
+          callDetailLoading.classList.remove("hidden");
+          callDetailLoading.querySelector("strong").textContent =
+            err && err.message ? err.message : "Could not load call details.";
+        }
+      }
+
+      callDetailCloseBtn.addEventListener("click", () => {
+        callDetailBackdrop.classList.add("hidden");
+        callRecordingArea.replaceChildren();
+      });
+      callDetailBackdrop.addEventListener("click", (e) => {
+        if (e.target === callDetailBackdrop) {
+          callDetailBackdrop.classList.add("hidden");
+          callRecordingArea.replaceChildren();
+        }
+      });
+
+      transcriptSearchInput.addEventListener("input", () => {
+        if (activeCallDetail) {
+          renderTranscript(activeCallDetail.transcript || [], transcriptSearchInput.value);
+        }
+      });
+
+      copyTranscriptBtn.addEventListener("click", async () => {
+        if (!activeCallDetail) return;
+        const text = formatTranscriptPlainText(activeCallDetail);
+        try {
+          await navigator.clipboard.writeText(text);
+          copyTranscriptBtn.textContent = "Copied!";
+          setTimeout(() => { copyTranscriptBtn.textContent = "Copy"; }, 1800);
+        } catch (_) {}
+      });
+
+      downloadTranscriptBtn.addEventListener("click", () => {
+        if (!activeCallDetail) return;
+        const text = formatTranscriptPlainText(activeCallDetail);
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `transcript_${String(activeCallDetail.call_id).replace(/[^A-Za-z0-9._-]+/g, "_")}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      let callsSearchDebounce = null;
+      callsSearchInput.addEventListener("input", () => {
+        clearTimeout(callsSearchDebounce);
+        callsSearchDebounce = setTimeout(() => loadCalls(1, false), 250);
+      });
+      callsDateInput.addEventListener("change", () => loadCalls(1, false));
+      callsStatusSelect.addEventListener("change", () => loadCalls(1, false));
+      callsLanguageSelect.addEventListener("change", () => loadCalls(1, false));
+      callsClearBtn.addEventListener("click", () => {
+        callsSearchInput.value = "";
+        callsDateInput.value = "";
+        callsStatusSelect.value = "all";
+        callsLanguageSelect.value = "all";
+        loadCalls(1, false);
+      });
+      callsLoadMoreBtn.addEventListener("click", () => loadCalls(callsPage + 1, true));
+      callsSyncBtn.addEventListener("click", async () => {
+        callsSyncBtn.disabled = true;
+        callsSyncBtn.textContent = "Syncing…";
+        try {
+          await apiFetch("/call-history/sync?days=7", { method: "POST" });
+          await loadCalls(1, false);
+        } catch (err) {
+          callsProviderNotice.classList.add("show");
+          callsProviderNotice.textContent = err && err.message ? err.message : "Sync failed.";
+        } finally {
+          callsSyncBtn.disabled = false;
+          callsSyncBtn.textContent = "Sync Now";
+        }
+      });
 
       document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => switchTab(btn.dataset.tab));

@@ -1,22 +1,35 @@
+import asyncio
 import hashlib
 import hmac
 import json
 import os
 import re
 import sqlite3
+import time
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+
+from services.call_history_service import (
+    IST_TZ,
+    CallHistoryRepository,
+    CallHistoryService,
+    ProviderAPIError,
+    ProviderConfig,
+    get_restaurant_id,
+    mask_phone,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("DB_PATH", str(BASE_DIR / "orders.db")))
+RECORDINGS_DIR = Path(os.environ.get("LOCAL_RECORDINGS_DIR", str(BASE_DIR / "recordings")))
 DASHBOARD_PATH = BASE_DIR / "dashboard.html"
 
 DEFAULT_MENU_PRICES: dict[str, int] = {
@@ -39,9 +52,15 @@ app = FastAPI(title="Dine Agent Backend")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["x-api-key", "Content-Type"],
 )
+
+provider_config = ProviderConfig()
+call_service = CallHistoryService(config=provider_config)
+call_sync_task: Optional[asyncio.Task] = None
+last_manual_sync_ts: float = 0.0
+MIN_SYNC_COOLDOWN_SECONDS = 10.0
 
 
 def reject(status_code: int, reason: str) -> None:
@@ -197,9 +216,87 @@ def init_db() -> None:
                 (item_name, item_price, legacy_stock.get(item_name, 1)),
             )
 
+        call_repo.init_sqlite_table(conn)
+
+
+call_repo = CallHistoryRepository(
+    get_firestore_db=lambda: firestore_db,
+    get_sqlite_conn=get_db,
+    local_recordings_dir=RECORDINGS_DIR,
+    config=provider_config,
+)
+
+
+def _sync_calls_from_sarvam(days_back: int = 7) -> dict[str, Any]:
+    """Pull interactions, transcripts, and available recordings from Sarvam AI."""
+    now = datetime.now(IST_TZ)
+    start_dt = now - timedelta(days=max(1, min(90, days_back)))
+    interactions = call_service.fetch_sarvam_interactions(start_dt=start_dt, end_dt=now)
+
+    synced = 0
+    errors = 0
+    for raw in interactions:
+        if not isinstance(raw, dict):
+            continue
+        normalized = call_service.normalize_sarvam_interaction(raw)
+        if not normalized:
+            continue
+        call_id = normalized["call_id"]
+
+        # Fetch full transcript when missing inline
+        if not normalized["transcript"]:
+            try:
+                transcript = call_service.fetch_sarvam_transcript(call_id)
+                if transcript:
+                    normalized["transcript"] = transcript
+            except ProviderAPIError:
+                pass
+
+        # Attempt recording fetch only if not already stored privately
+        existing = call_repo.get_raw_call(call_id)
+        already_stored = bool(existing and existing.get("recording_storage_path"))
+        if not already_stored and normalized["call_status"] == "completed":
+            try:
+                audio_bytes, content_type = call_service.fetch_sarvam_recording(call_id)
+                if audio_bytes:
+                    storage_path = call_repo.store_recording_bytes(
+                        call_id, audio_bytes, content_type or "audio/wav"
+                    )
+                    normalized["recording_storage_path"] = storage_path
+                    normalized["recording_content_type"] = content_type or "audio/wav"
+                    normalized["recording_available"] = True
+            except ProviderAPIError:
+                # Recording may legitimately be unavailable for some calls
+                pass
+
+        try:
+            call_repo.upsert_call(normalized)
+            synced += 1
+        except Exception as exc:
+            errors += 1
+            print(f"[SYNC ERROR] Failed saving call record: {exc}", flush=True)
+
+    return {"synced": synced, "errors": errors, "fetched": len(interactions)}
+
+
+async def _periodic_call_sync_loop(interval_seconds: int) -> None:
+    while True:
+        await asyncio.sleep(interval_seconds)
+        if not provider_config.sarvam_configured:
+            continue
+        try:
+            result = await asyncio.to_thread(_sync_calls_from_sarvam, 2)
+            print(
+                f"[CALL SYNC] Periodic sync complete: synced={result['synced']} errors={result['errors']}",
+                flush=True,
+            )
+        except Exception as exc:
+            print(f"[CALL SYNC] Periodic sync skipped: {exc}", flush=True)
+
 
 @app.on_event("startup")
-def on_startup() -> None:
+async def on_startup() -> None:
+    global call_sync_task
     if not get_api_key():
         print(
             "[WARNING] API_KEY environment variable is not set. All data APIs will reject requests until it is configured.",
@@ -221,6 +318,28 @@ def on_startup() -> None:
     else:
         init_db()
         print(f"[STARTUP] Dine Agent ready. Storage: SQLite ({DB_PATH})", flush=True)
+
+    # Always log provider configuration status without leaking secrets
+    status = provider_config.status_summary()
+    print(
+        f"[STARTUP] Call providers: sarvam_analytics={status['sarvam_analytics']} "
+        f"exotel_api={status['exotel_api']} firebase_storage={status['firebase_storage']}",
+        flush=True,
+    )
+
+    try:
+        interval = int(os.environ.get("CALL_SYNC_INTERVAL_SECONDS", "300").strip())
+    except ValueError:
+        interval = 300
+    if interval > 0 and provider_config.sarvam_configured:
+        call_sync_task = asyncio.create_task(_periodic_call_sync_loop(interval))
+
+
+@app.on_event("shutdown")
+async def on_shutdown() -> None:
+    global call_sync_task
+    if call_sync_task and not call_sync_task.done():
+        call_sync_task.cancel()
 
 
 @app.exception_handler(RequestValidationError)
@@ -538,6 +657,10 @@ async def create_order(request: Request):
             return next_id, total
 
         order_id, final_total = _place_in_txn(transaction)
+        try:
+            call_repo.link_order(call_id, order_id, customer_name=name, customer_phone=phone or "")
+        except Exception as exc:
+            print(f"[WARN] Could not link order to call history: {exc}", flush=True)
         return {"order_id": order_id, "total": final_total}
 
     with get_db() as conn:
@@ -588,6 +711,11 @@ async def create_order(request: Request):
                 """,
                 (phone, name, address, items_json, created),
             )
+
+    try:
+        call_repo.link_order(call_id, order_id, customer_name=name, customer_phone=phone or "")
+    except Exception as exc:
+        print(f"[WARN] Could not link order to call history: {exc}", flush=True)
 
     return {"order_id": order_id, "total": total}
 
@@ -748,3 +876,371 @@ def dashboard_get_stock():
 @app.post("/dashboard/api/stock/{name}/{available}")
 def dashboard_update_stock(name: str, available: str):
     return update_stock(name, available)
+
+
+# ---------------------------------------------------------------------------
+# Call History & Conversation Monitoring
+# ---------------------------------------------------------------------------
+
+def _get_order_by_id(order_id: str) -> Optional[dict[str, Any]]:
+    oid = str(order_id or "").strip()
+    if not oid:
+        return None
+    if firestore_db is not None:
+        snap = firestore_db.collection("orders").document(oid).get()
+        if not snap.exists:
+            return None
+        r = snap.to_dict() or {}
+        return {
+            "id": int(r.get("id", 0)),
+            "name": r.get("name", ""),
+            "phone": r.get("phone"),
+            "address": r.get("address", ""),
+            "items": r.get("items", "[]"),
+            "total": int(r.get("total", 0)),
+            "status": r.get("status", "New"),
+            "created": r.get("created", ""),
+        }
+    try:
+        oid_int = int(oid)
+    except ValueError:
+        return None
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name, phone, address, items, total, status, created FROM orders WHERE id = ?",
+            (oid_int,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _build_call_detail(call_id: str) -> dict[str, Any]:
+    record = call_repo.get_raw_call(call_id)
+    if not record:
+        reject(404, f"Call not found: '{call_id}'")
+
+    # On-demand transcript fetch if missing and Sarvam Analytics is configured
+    if not record.get("transcript") and record.get("provider") == "sarvam" and provider_config.sarvam_configured:
+        try:
+            transcript = call_service.fetch_sarvam_transcript(call_id)
+            if transcript:
+                record["transcript"] = transcript
+                record = call_repo.upsert_call(record)
+        except ProviderAPIError:
+            pass
+
+    order_id = str(record.get("order_id") or "").strip()
+    associated_order = _get_order_by_id(order_id) if order_id else None
+
+    return {
+        "call_id": record.get("call_id", ""),
+        "provider": record.get("provider", "sarvam"),
+        "customer_phone_masked": mask_phone(record.get("customer_phone")),
+        "customer_name": record.get("customer_name", ""),
+        "started_at": record.get("started_at", ""),
+        "ended_at": record.get("ended_at", ""),
+        "duration_seconds": int(record.get("duration_seconds") or 0),
+        "language": record.get("language", "Other"),
+        "call_status": record.get("call_status", "completed"),
+        "order_status": "Placed" if order_id else "Not Placed",
+        "order_id": order_id,
+        "transcript": record.get("transcript") or [],
+        "recording_available": bool(record.get("recording_available")),
+        "recording_content_type": record.get("recording_content_type") or "",
+        "associated_order": associated_order,
+        "providers": provider_config.status_summary(),
+    }
+
+
+def _resolve_recording_response(call_id: str, download: bool = False):
+    record = call_repo.get_raw_call(call_id)
+    if not record:
+        reject(404, f"Call not found: '{call_id}'")
+
+    storage_path = str(record.get("recording_storage_path") or "")
+    content_type = str(record.get("recording_content_type") or "audio/wav")
+
+    # 1. Serve from private Firebase Storage (V4 signed URL) or local private folder
+    if storage_path:
+        loaded = call_repo.load_stored_recording(storage_path, content_type)
+        if loaded is not None:
+            audio_bytes, mime, signed_url = loaded
+            if signed_url and not download:
+                return RedirectResponse(url=signed_url, status_code=307)
+            if audio_bytes:
+                ext = "mp3" if "mpeg" in mime.lower() or "mp3" in mime.lower() else "wav"
+                safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", call_id)
+                headers = {"Cache-Control": "private, max-age=300"}
+                if download:
+                    headers["Content-Disposition"] = f'attachment; filename="call_{safe_name}.{ext}"'
+                return Response(content=audio_bytes, media_type=mime, headers=headers)
+
+    # 2. Fetch fresh recording from Sarvam Analytics API (and cache privately if possible)
+    if record.get("provider") == "sarvam" and provider_config.sarvam_configured:
+        try:
+            audio_bytes, mime = call_service.fetch_sarvam_recording(call_id)
+            if audio_bytes:
+                try:
+                    new_path = call_repo.store_recording_bytes(call_id, audio_bytes, mime or "audio/wav")
+                    record["recording_storage_path"] = new_path
+                    record["recording_content_type"] = mime or "audio/wav"
+                    record["recording_available"] = True
+                    call_repo.upsert_call(record)
+                except Exception as exc:
+                    print(f"[WARN] Could not cache recording in private storage: {exc}", flush=True)
+                ext = "mp3" if "mpeg" in mime.lower() or "mp3" in mime.lower() else "wav"
+                safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", call_id)
+                headers = {"Cache-Control": "private, max-age=300"}
+                if download:
+                    headers["Content-Disposition"] = f'attachment; filename="call_{safe_name}.{ext}"'
+                return Response(content=audio_bytes, media_type=mime or "audio/wav", headers=headers)
+        except ProviderAPIError:
+            pass
+
+    # 3. Fetch fresh recording from Exotel (authenticated download / redirect proxy)
+    rec_url = str(record.get("recording_url") or "").strip()
+    if rec_url:
+        try:
+            audio_bytes, mime = call_service.fetch_exotel_recording(rec_url)
+            if audio_bytes:
+                ext = "mp3" if "mpeg" in mime.lower() or "mp3" in mime.lower() else "wav"
+                safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", call_id)
+                headers = {"Cache-Control": "private, max-age=300"}
+                if download:
+                    headers["Content-Disposition"] = f'attachment; filename="call_{safe_name}.{ext}"'
+                return Response(content=audio_bytes, media_type=mime or "audio/wav", headers=headers)
+        except ProviderAPIError:
+            pass
+
+    reject(404, "Recording not available for this call.")
+
+
+def _verify_webhook_secret(
+    secret_env_name: str,
+    header_secret: Optional[str],
+    x_api_key: Optional[str],
+    query_token: Optional[str] = None,
+) -> None:
+    configured_secret = os.environ.get(secret_env_name, "").strip()
+    if not configured_secret:
+        # Fallback to API_KEY if caller provided x-api-key; otherwise reject when no secret configured
+        expected_api_key = get_api_key()
+        if x_api_key and expected_api_key and hmac.compare_digest(x_api_key, expected_api_key):
+            return
+        if not expected_api_key:
+            reject(500, f"Webhook authentication not configured ({secret_env_name} or API_KEY)")
+        reject(401, f"Invalid or missing webhook credentials ({secret_env_name} or x-api-key)")
+
+    candidate = (header_secret or query_token or x_api_key or "").strip()
+    if not candidate or not hmac.compare_digest(candidate, configured_secret):
+        reject(401, "Invalid webhook signature or secret")
+
+
+@app.get("/call-history", dependencies=[Depends(verify_api_key)])
+def list_call_history(
+    date: Optional[str] = Query(default=None, description="IST date YYYY-MM-DD"),
+    status: Optional[str] = Query(default=None, description="completed, failed, missed"),
+    language: Optional[str] = Query(default=None, description="Telugu, English, Other"),
+    phone: Optional[str] = Query(default=None, description="Search by phone or call_id"),
+    search: Optional[str] = Query(default=None, description="Search by phone, name, call_id, or order_id"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
+    if date and not re.match(r"^\d{4}-\d{2}-\d{2}$", date.strip()):
+        reject(400, "Invalid date format. Use YYYY-MM-DD")
+    query_text = (search or phone or "").strip() or None
+    result = call_repo.list_calls(
+        date_filter=date.strip() if date else None,
+        status_filter=status.strip() if status else None,
+        language_filter=language.strip() if language else None,
+        search=query_text,
+        page=page,
+        page_size=page_size,
+    )
+    result["providers"] = provider_config.status_summary()
+    return result
+
+
+@app.post("/call-history/sync", dependencies=[Depends(verify_api_key)])
+def sync_call_history(days: int = Query(default=7, ge=1, le=90)):
+    global last_manual_sync_ts
+    now_ts = time.monotonic()
+    if now_ts - last_manual_sync_ts < MIN_SYNC_COOLDOWN_SECONDS:
+        reject(429, "Sync requested too frequently. Please wait a few seconds.")
+    last_manual_sync_ts = now_ts
+
+    try:
+        summary = _sync_calls_from_sarvam(days_back=days)
+        return {"status": "ok", **summary}
+    except ProviderAPIError as exc:
+        reject(exc.status_code or 502, str(exc))
+
+
+@app.get("/call-history/{call_id:path}/recording", dependencies=[Depends(verify_api_key)])
+def get_call_recording(call_id: str, download: bool = Query(default=False)):
+    return _resolve_recording_response(call_id, download=download)
+
+
+@app.delete("/call-history/{call_id:path}/recording", dependencies=[Depends(verify_api_key)])
+def delete_call_recording(call_id: str):
+    deleted = call_repo.delete_recording(call_id)
+    if not deleted:
+        reject(404, f"Call not found: '{call_id}'")
+    return {"deleted": True, "call_id": call_id}
+
+
+@app.get("/call-history/{call_id:path}/transcript", dependencies=[Depends(verify_api_key)])
+def get_call_transcript(call_id: str):
+    record = call_repo.get_raw_call(call_id)
+    if not record:
+        reject(404, f"Call not found: '{call_id}'")
+    transcript = record.get("transcript") or []
+    if not transcript and record.get("provider") == "sarvam" and provider_config.sarvam_configured:
+        try:
+            transcript = call_service.fetch_sarvam_transcript(call_id)
+            if transcript:
+                record["transcript"] = transcript
+                call_repo.upsert_call(record)
+        except ProviderAPIError:
+            pass
+    return {
+        "call_id": call_id,
+        "language": record.get("language", "Other"),
+        "transcript": transcript,
+    }
+
+
+@app.get("/call-history/{call_id:path}", dependencies=[Depends(verify_api_key)])
+def get_call_history_detail(call_id: str):
+    return _build_call_detail(call_id)
+
+
+@app.post("/webhooks/sarvam/call-events")
+async def sarvam_call_event_webhook(
+    request: Request,
+    x_webhook_secret: Optional[str] = Header(default=None, alias="x-webhook-secret"),
+    x_api_key: Optional[str] = Header(default=None, alias="x-api-key"),
+    token: Optional[str] = Query(default=None),
+):
+    _verify_webhook_secret("SARVAM_WEBHOOK_SECRET", x_webhook_secret, x_api_key, token)
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        reject(400, f"Invalid JSON webhook payload: {exc}")
+    if not isinstance(payload, dict):
+        reject(400, "Webhook payload must be a JSON object")
+
+    normalized = call_service.normalize_sarvam_webhook(payload)
+    if not normalized:
+        reject(400, "Webhook payload missing interaction_id, attempt_id, or call_id")
+
+    call_id = normalized["call_id"]
+    if not normalized["transcript"] and provider_config.sarvam_configured:
+        try:
+            transcript = call_service.fetch_sarvam_transcript(call_id)
+            if transcript:
+                normalized["transcript"] = transcript
+        except ProviderAPIError:
+            pass
+
+    if normalized["call_status"] == "completed" and provider_config.sarvam_configured:
+        existing = call_repo.get_raw_call(call_id)
+        if not (existing and existing.get("recording_storage_path")):
+            try:
+                audio_bytes, content_type = call_service.fetch_sarvam_recording(call_id)
+                if audio_bytes:
+                    normalized["recording_storage_path"] = call_repo.store_recording_bytes(
+                        call_id, audio_bytes, content_type or "audio/wav"
+                    )
+                    normalized["recording_content_type"] = content_type or "audio/wav"
+                    normalized["recording_available"] = True
+            except ProviderAPIError:
+                pass
+
+    saved = call_repo.upsert_call(normalized)
+    return {"status": "ok", "call_id": saved["call_id"]}
+
+
+@app.post("/webhooks/exotel/call-events")
+async def exotel_call_event_webhook(
+    request: Request,
+    x_webhook_secret: Optional[str] = Header(default=None, alias="x-webhook-secret"),
+    x_api_key: Optional[str] = Header(default=None, alias="x-api-key"),
+    token: Optional[str] = Query(default=None),
+):
+    _verify_webhook_secret("EXOTEL_WEBHOOK_SECRET", x_webhook_secret, x_api_key, token)
+    content_type = request.headers.get("content-type", "").lower()
+    if "application/json" in content_type:
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            reject(400, f"Invalid JSON Exotel webhook payload: {exc}")
+    else:
+        raw_body = (await request.body()).decode("utf-8", errors="replace")
+        import urllib.parse as _urlparse
+        parsed_qs = _urlparse.parse_qs(raw_body, keep_blank_values=True)
+        payload = {k: v[0] if v else "" for k, v in parsed_qs.items()}
+
+    if not isinstance(payload, dict):
+        reject(400, "Exotel webhook payload must be an object")
+
+    normalized = call_service.normalize_exotel_webhook(payload)
+    if not normalized:
+        reject(400, "Exotel webhook payload missing CallSid")
+
+    call_id = normalized["call_id"]
+    rec_url = str(normalized.get("recording_url") or "").strip()
+    if rec_url:
+        try:
+            audio_bytes, mime = call_service.fetch_exotel_recording(rec_url)
+            if audio_bytes:
+                normalized["recording_storage_path"] = call_repo.store_recording_bytes(
+                    call_id, audio_bytes, mime or "audio/wav"
+                )
+                normalized["recording_content_type"] = mime or "audio/wav"
+                normalized["recording_available"] = True
+        except ProviderAPIError:
+            pass
+
+    saved = call_repo.upsert_call(normalized)
+    return {"status": "ok", "call_id": saved["call_id"]}
+
+
+# Backend-backed routes for the Call History tab inside /dashboard
+@app.get("/dashboard/api/call-history")
+def dashboard_list_call_history(
+    date: Optional[str] = Query(default=None),
+    status: Optional[str] = Query(default=None),
+    language: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
+    return list_call_history(
+        date=date,
+        status=status,
+        language=language,
+        phone=None,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@app.post("/dashboard/api/call-history/sync")
+def dashboard_sync_call_history(days: int = Query(default=7, ge=1, le=90)):
+    return sync_call_history(days=days)
+
+
+@app.get("/dashboard/api/call-history/{call_id:path}/recording")
+def dashboard_get_call_recording(call_id: str, download: bool = Query(default=False)):
+    return _resolve_recording_response(call_id, download=download)
+
+
+@app.get("/dashboard/api/call-history/{call_id:path}/transcript")
+def dashboard_get_call_transcript(call_id: str):
+    return get_call_transcript(call_id)
+
+
+@app.get("/dashboard/api/call-history/{call_id:path}")
+def dashboard_get_call_detail(call_id: str):
+    return _build_call_detail(call_id)

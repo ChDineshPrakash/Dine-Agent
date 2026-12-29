@@ -6,3 +6,4 @@ venv/
 orders.db
 orders.db-wal
 orders.db-shm
+recordings/
