@@ -27,30 +27,15 @@ services:
         sync: false
       - key: SARVAM_WEBHOOK_SECRET
         sync: false
-      # Optional: Exotel API, SMS & status callback webhook
+      # Optional: Exotel API & status callback webhook
       - key: EXOTEL_ACCOUNT_SID
         sync: false
       - key: EXOTEL_API_KEY
         sync: false
       - key: EXOTEL_API_TOKEN
         sync: false
-      - key: EXOTEL_SMS_SENDER_ID
-        sync: false
-      - key: EXOTEL_SUBDOMAIN
-        value: api.exotel.com
-      - key: EXOTEL_DLT_ENTITY_ID
-        sync: false
-      - key: EXOTEL_DLT_TEMPLATE_ID
-        sync: false
       - key: EXOTEL_WEBHOOK_SECRET
         sync: false
-      # Delivery time estimate & SMS settings
-      - key: ORDER_PREP_TIME_MINUTES
-        value: "20"
-      - key: ORDER_DELIVERY_TIME_MINUTES
-        value: "20"
-      - key: SEND_STATUS_SMS
-        value: "true"
       # Optional: Periodic Sarvam call sync interval in seconds (0 disables)
       - key: CALL_SYNC_INTERVAL_SECONDS
         value: "300"

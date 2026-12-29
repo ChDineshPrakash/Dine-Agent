@@ -26,14 +26,6 @@ from services.call_history_service import (
     get_restaurant_id,
     mask_phone,
 )
-from services.sms_service import (
-    STATUS_EVENT_MAP,
-    ExotelSMSService,
-    SMSConfig,
-    build_order_confirmation_sms,
-    build_status_sms,
-    calculate_eta,
-)
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("DB_PATH", str(BASE_DIR / "orders.db")))
@@ -49,7 +41,7 @@ DEFAULT_MENU_PRICES: dict[str, int] = {
     "cold drink": 40,
 }
 DELIVERY_CHARGE = 30
-VALID_STATUSES = ("New", "Preparing", "Ready", "Out for Delivery", "Delivered")
+VALID_STATUSES = ("New", "Preparing", "Delivered")
 
 # Optional Firebase Cloud Firestore backend (enabled when FIREBASE_CREDENTIALS_JSON is set)
 firestore_db: Any = None
@@ -66,8 +58,6 @@ app.add_middleware(
 
 provider_config = ProviderConfig()
 call_service = CallHistoryService(config=provider_config)
-sms_config = SMSConfig()
-sms_service = ExotelSMSService(config=sms_config)
 call_sync_task: Optional[asyncio.Task] = None
 last_manual_sync_ts: float = 0.0
 MIN_SYNC_COOLDOWN_SECONDS = 10.0
@@ -176,18 +166,6 @@ def init_db() -> None:
         }
         if "call_id" not in existing_cols:
             conn.execute("ALTER TABLE orders ADD COLUMN call_id TEXT;")
-        for col_name, col_def in (
-            ("payment_method", "TEXT DEFAULT 'Cash on Delivery'"),
-            ("estimated_delivery_at", "TEXT DEFAULT ''"),
-            ("estimated_delivery_minutes", "INTEGER"),
-            ("sms_status", "TEXT DEFAULT ''"),
-            ("sms_last_error", "TEXT DEFAULT ''"),
-            ("sms_sid", "TEXT DEFAULT ''"),
-            ("sms_sent_events", "TEXT DEFAULT '[]'"),
-            ("sms_updated_at", "TEXT DEFAULT ''"),
-        ):
-            if col_name not in existing_cols:
-                conn.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def};")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_call_id ON orders(call_id) WHERE call_id IS NOT NULL;"
         )
@@ -610,7 +588,6 @@ async def create_order(request: Request):
     phone = normalize_phone(payload.get("phone"))
     name = str(payload.get("name") or "").strip()
     address = str(payload.get("address") or "").strip()
-    payment_method = str(payload.get("payment_method") or "Cash on Delivery").strip() or "Cash on Delivery"
     remember_me = parse_bool(payload.get("remember_me"))
 
     if not name:
@@ -634,7 +611,6 @@ async def create_order(request: Request):
         total = subtotal + DELIVERY_CHARGE
         items_json = json.dumps(items)
         created = utc_now_iso()
-        eta_utc, eta_minutes = calculate_eta(created, sms_config)
 
         counter_ref = firestore_db.collection("meta").document("counters")
         orders_col = firestore_db.collection("orders")
@@ -647,7 +623,7 @@ async def create_order(request: Request):
             call_snap = call_ref.get(transaction=txn)
             if call_snap.exists:
                 data = call_snap.to_dict() or {}
-                return int(data["order_id"]), int(data["total"]), False
+                return int(data["order_id"]), int(data["total"])
 
             counter_snap = counter_ref.get(transaction=txn)
             next_id = int((counter_snap.to_dict() or {}).get("next_order_id", 1))
@@ -661,16 +637,8 @@ async def create_order(request: Request):
                 "address": address,
                 "items": items_json,
                 "total": total,
-                "payment_method": payment_method,
                 "status": "New",
                 "created": created,
-                "estimated_delivery_at": eta_utc or "",
-                "estimated_delivery_minutes": eta_minutes,
-                "sms_status": "pending",
-                "sms_last_error": "",
-                "sms_sid": "",
-                "sms_sent_events": [],
-                "sms_updated_at": "",
             }
             txn.set(orders_col.document(str(next_id)), order_doc)
             txn.set(call_ref, {"call_id": call_id, "order_id": next_id, "total": total})
@@ -686,23 +654,14 @@ async def create_order(request: Request):
                         "updated": created,
                     },
                 )
-            return next_id, total, True
+            return next_id, total
 
-        order_id, final_total, is_new_order = _place_in_txn(transaction)
-        if is_new_order:
-            try:
-                call_repo.link_order(call_id, order_id, customer_name=name, customer_phone=phone or "")
-            except Exception as exc:
-                print(f"[WARN] Could not link order to call history: {exc}", flush=True)
-            try:
-                _dispatch_order_sms(order_id, "order_confirmed", force=False)
-            except Exception as exc:
-                print(f"[WARN] Order confirmation SMS failed for #{order_id}: {exc}", flush=True)
-        resp: dict[str, Any] = {"order_id": order_id, "total": final_total}
-        if eta_utc:
-            resp["estimated_delivery_at"] = eta_utc
-            resp["estimated_delivery_minutes"] = eta_minutes
-        return resp
+        order_id, final_total = _place_in_txn(transaction)
+        try:
+            call_repo.link_order(call_id, order_id, customer_name=name, customer_phone=phone or "")
+        except Exception as exc:
+            print(f"[WARN] Could not link order to call history: {exc}", flush=True)
+        return {"order_id": order_id, "total": final_total}
 
     with get_db() as conn:
         existing = conn.execute(
@@ -720,22 +679,14 @@ async def create_order(request: Request):
         total = subtotal + DELIVERY_CHARGE
         items_json = json.dumps(items)
         created = utc_now_iso()
-        eta_utc, eta_minutes = calculate_eta(created, sms_config)
 
         try:
             cursor = conn.execute(
                 """
-                INSERT INTO orders (
-                    call_id, name, phone, address, items, total, payment_method,
-                    status, created, estimated_delivery_at, estimated_delivery_minutes,
-                    sms_status, sms_sent_events
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, 'pending', '[]')
+                INSERT INTO orders (call_id, name, phone, address, items, total, status, created)
+                VALUES (?, ?, ?, ?, ?, ?, 'New', ?)
                 """,
-                (
-                    call_id, name, phone, address, items_json, total, payment_method,
-                    created, eta_utc or "", eta_minutes,
-                ),
+                (call_id, name, phone, address, items_json, total, created),
             )
             order_id = cursor.lastrowid
         except sqlite3.IntegrityError:
@@ -765,114 +716,8 @@ async def create_order(request: Request):
         call_repo.link_order(call_id, order_id, customer_name=name, customer_phone=phone or "")
     except Exception as exc:
         print(f"[WARN] Could not link order to call history: {exc}", flush=True)
-    try:
-        _dispatch_order_sms(order_id, "order_confirmed", force=False)
-    except Exception as exc:
-        print(f"[WARN] Order confirmation SMS failed for #{order_id}: {exc}", flush=True)
 
-    resp = {"order_id": order_id, "total": total}
-    if eta_utc:
-        resp["estimated_delivery_at"] = eta_utc
-        resp["estimated_delivery_minutes"] = eta_minutes
-    return resp
-
-
-def _parse_sent_events(raw: Any) -> list[str]:
-    if isinstance(raw, list):
-        return [str(x) for x in raw]
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, list):
-                return [str(x) for x in parsed]
-        except json.JSONDecodeError:
-            pass
-    return []
-
-
-def _serialize_order_row(r: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": int(r.get("id", 0)),
-        "name": r.get("name", ""),
-        "phone": r.get("phone"),
-        "address": r.get("address", ""),
-        "items": r.get("items", "[]"),
-        "total": int(r.get("total", 0)),
-        "payment_method": r.get("payment_method") or "Cash on Delivery",
-        "status": r.get("status", "New"),
-        "created": r.get("created", ""),
-        "estimated_delivery_at": r.get("estimated_delivery_at") or "",
-        "estimated_delivery_minutes": r.get("estimated_delivery_minutes"),
-        "sms_status": r.get("sms_status") or "",
-        "sms_last_error": r.get("sms_last_error") or "",
-        "sms_sid": r.get("sms_sid") or "",
-        "sms_sent_events": _parse_sent_events(r.get("sms_sent_events")),
-        "sms_updated_at": r.get("sms_updated_at") or "",
-    }
-
-
-def _save_order_sms_state(
-    order_id: int,
-    sms_status: str,
-    sms_sid: str,
-    sms_last_error: str,
-    sent_events: list[str],
-    sms_updated_at: str,
-) -> None:
-    if firestore_db is not None:
-        firestore_db.collection("orders").document(str(order_id)).update(
-            {
-                "sms_status": sms_status,
-                "sms_sid": sms_sid,
-                "sms_last_error": sms_last_error,
-                "sms_sent_events": sent_events,
-                "sms_updated_at": sms_updated_at,
-            }
-        )
-        return
-    with get_db() as conn:
-        conn.execute(
-            """
-            UPDATE orders
-            SET sms_status = ?,
-                sms_sid = ?,
-                sms_last_error = ?,
-                sms_sent_events = ?,
-                sms_updated_at = ?
-            WHERE id = ?
-            """,
-            (sms_status, sms_sid, sms_last_error, json.dumps(sent_events), sms_updated_at, order_id),
-        )
-
-
-def _dispatch_order_sms(order_id: int, event_key: str, force: bool = False) -> dict[str, Any]:
-    order = _get_order_by_id(str(order_id))
-    if not order:
-        return {"status": "not_found", "error": f"Order #{order_id} not found"}
-
-    sent_events = _parse_sent_events(order.get("sms_sent_events"))
-    if not force and event_key in sent_events:
-        return {"status": "duplicate_skipped", "event": event_key, "sid": order.get("sms_sid", "")}
-
-    if event_key == "order_confirmed":
-        body = build_order_confirmation_sms(order)
-    else:
-        status_for_event = next((k for k, v in STATUS_EVENT_MAP.items() if v == event_key), None)
-        body = build_status_sms(status_for_event or "", order) or build_order_confirmation_sms(order)
-
-    result = sms_service.send_sms(order.get("phone"), body)
-    if result["status"] == "sent" and event_key not in sent_events:
-        sent_events.append(event_key)
-
-    _save_order_sms_state(
-        order_id=order_id,
-        sms_status=result["status"],
-        sms_sid=result.get("sid", ""),
-        sms_last_error=result.get("error", ""),
-        sent_events=sent_events,
-        sms_updated_at=result.get("updated_at", utc_now_iso()),
-    )
-    return {"event": event_key, **result}
+    return {"order_id": order_id, "total": total}
 
 
 @app.get("/orders", dependencies=[Depends(verify_api_key)])
@@ -880,20 +725,46 @@ def get_orders():
     if firestore_db is not None:
         docs = [doc.to_dict() for doc in firestore_db.collection("orders").stream()]
         docs.sort(key=lambda r: int(r.get("id", 0)), reverse=True)
-        return [_serialize_order_row(r) for r in docs]
+        return [
+            {
+                "id": int(r.get("id", 0)),
+                "name": r.get("name", ""),
+                "phone": r.get("phone"),
+                "address": r.get("address", ""),
+                "items": r.get("items", "[]"),
+                "total": int(r.get("total", 0)),
+                "status": r.get("status", "New"),
+                "created": r.get("created", ""),
+            }
+            for r in docs
+        ]
 
     with get_db() as conn:
-        rows = conn.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
+        rows = conn.execute(
+            """
+            SELECT id, name, phone, address, items, total, status, created
+            FROM orders
+            ORDER BY id DESC
+            """
+        ).fetchall()
 
-    return [_serialize_order_row(dict(row)) for row in rows]
+    return [
+        {
+            "id": row["id"],
+            "name": row["name"],
+            "phone": row["phone"],
+            "address": row["address"],
+            "items": row["items"],
+            "total": row["total"],
+            "status": row["status"],
+            "created": row["created"],
+        }
+        for row in rows
+    ]
 
 
 @app.post("/orders/{order_id}/status/{status}", dependencies=[Depends(verify_api_key)])
-def update_order_status(
-    order_id: int,
-    status: str,
-    send_sms: Optional[bool] = Query(default=None),
-):
+def update_order_status(order_id: int, status: str):
     status_lookup = {s.lower(): s for s in VALID_STATUSES}
     canonical_status = status_lookup.get(status.strip().lower())
     if not canonical_status:
@@ -907,39 +778,17 @@ def update_order_status(
         if not ref.get().exists:
             reject(404, f"Order not found: id={order_id}")
         ref.update({"status": canonical_status})
-    else:
-        with get_db() as conn:
-            cursor = conn.execute(
-                "UPDATE orders SET status = ? WHERE id = ?",
-                (canonical_status, order_id),
-            )
-            if cursor.rowcount == 0:
-                reject(404, f"Order not found: id={order_id}")
+        return {"id": order_id, "status": canonical_status}
 
-    should_send = sms_config.send_status_sms if send_sms is None else bool(send_sms)
-    sms_result = None
-    event_key = STATUS_EVENT_MAP.get(canonical_status)
-    if should_send and event_key:
-        try:
-            sms_result = _dispatch_order_sms(order_id, event_key, force=False)
-        except Exception as exc:
-            print(f"[WARN] Status SMS failed for #{order_id}: {exc}", flush=True)
-            sms_result = {"status": "failed", "error": str(exc)}
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE orders SET status = ? WHERE id = ?",
+            (canonical_status, order_id),
+        )
+        if cursor.rowcount == 0:
+            reject(404, f"Order not found: id={order_id}")
 
-    resp: dict[str, Any] = {"id": order_id, "status": canonical_status}
-    if sms_result is not None:
-        resp["sms"] = sms_result
-    return resp
-
-
-@app.post("/orders/{order_id}/sms/resend", dependencies=[Depends(verify_api_key)])
-def resend_order_sms(order_id: int):
-    order = _get_order_by_id(str(order_id))
-    if not order:
-        reject(404, f"Order not found: id={order_id}")
-    event_key = STATUS_EVENT_MAP.get(str(order.get("status") or ""), "order_confirmed")
-    result = _dispatch_order_sms(order_id, event_key, force=True)
-    return {"id": order_id, "sms": result}
+    return {"id": order_id, "status": canonical_status}
 
 
 @app.get("/stock", dependencies=[Depends(verify_api_key)])
@@ -1015,13 +864,8 @@ def dashboard_get_orders():
 
 
 @app.post("/dashboard/api/orders/{order_id}/status/{status}")
-def dashboard_update_order_status(order_id: int, status: str, send_sms: Optional[bool] = Query(default=None)):
-    return update_order_status(order_id, status, send_sms=send_sms)
-
-
-@app.post("/dashboard/api/orders/{order_id}/sms/resend")
-def dashboard_resend_order_sms(order_id: int):
-    return resend_order_sms(order_id)
+def dashboard_update_order_status(order_id: int, status: str):
+    return update_order_status(order_id, status)
 
 
 @app.get("/dashboard/api/stock")
@@ -1046,14 +890,27 @@ def _get_order_by_id(order_id: str) -> Optional[dict[str, Any]]:
         snap = firestore_db.collection("orders").document(oid).get()
         if not snap.exists:
             return None
-        return _serialize_order_row(snap.to_dict() or {})
+        r = snap.to_dict() or {}
+        return {
+            "id": int(r.get("id", 0)),
+            "name": r.get("name", ""),
+            "phone": r.get("phone"),
+            "address": r.get("address", ""),
+            "items": r.get("items", "[]"),
+            "total": int(r.get("total", 0)),
+            "status": r.get("status", "New"),
+            "created": r.get("created", ""),
+        }
     try:
         oid_int = int(oid)
     except ValueError:
         return None
     with get_db() as conn:
-        row = conn.execute("SELECT * FROM orders WHERE id = ?", (oid_int,)).fetchone()
-    return _serialize_order_row(dict(row)) if row else None
+        row = conn.execute(
+            "SELECT id, name, phone, address, items, total, status, created FROM orders WHERE id = ?",
+            (oid_int,),
+        ).fetchone()
+    return dict(row) if row else None
 
 
 def _build_call_detail(call_id: str) -> dict[str, Any]:
