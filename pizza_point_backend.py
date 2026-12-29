@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import json
 import os
@@ -29,6 +30,10 @@ DEFAULT_MENU_PRICES: dict[str, int] = {
 DELIVERY_CHARGE = 30
 VALID_STATUSES = ("New", "Preparing", "Delivered")
 
+# Optional Firebase Cloud Firestore backend (enabled when FIREBASE_CREDENTIALS_JSON is set)
+firestore_db: Any = None
+firestore_module: Any = None
+
 app = FastAPI(title="Pizza Point Backend")
 
 app.add_middleware(
@@ -54,6 +59,51 @@ def verify_api_key(x_api_key: Optional[str] = Header(default=None, alias="x-api-
         reject(500, "Server misconfigured: API_KEY environment variable is not set")
     if not x_api_key or not hmac.compare_digest(x_api_key, expected):
         reject(401, "Invalid or missing x-api-key header")
+
+
+def safe_doc_id(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def init_firestore() -> bool:
+    global firestore_db, firestore_module
+    raw_creds = os.environ.get("FIREBASE_CREDENTIALS_JSON", "").strip()
+    if not raw_creds:
+        return False
+
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+
+    creds_dict = json.loads(raw_creds)
+    if isinstance(creds_dict.get("private_key"), str):
+        creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
+
+    if not firebase_admin._apps:
+        cred = credentials.Certificate(creds_dict)
+        firebase_admin.initialize_app(cred)
+
+    firestore_module = firestore
+    firestore_db = firestore.client()
+
+    # Seed default menu items only if missing (never overwrites existing items or stock flags)
+    menu_col = firestore_db.collection("menu_items")
+    for idx, (item_name, item_price) in enumerate(DEFAULT_MENU_PRICES.items()):
+        ref = menu_col.document(safe_doc_id(item_name))
+        if not ref.get().exists:
+            ref.set(
+                {
+                    "name": item_name,
+                    "price": item_price,
+                    "available": True,
+                    "sort_order": idx,
+                }
+            )
+
+    counter_ref = firestore_db.collection("meta").document("counters")
+    if not counter_ref.get().exists:
+        counter_ref.set({"next_order_id": 1})
+
+    return True
 
 
 @contextmanager
@@ -150,13 +200,27 @@ def init_db() -> None:
 
 @app.on_event("startup")
 def on_startup() -> None:
-    init_db()
     if not get_api_key():
         print(
             "[WARNING] API_KEY environment variable is not set. All data APIs will reject requests until it is configured.",
             flush=True,
         )
-    print(f"[STARTUP] Pizza Point ready. Database: {DB_PATH}", flush=True)
+
+    using_firestore = False
+    if os.environ.get("FIREBASE_CREDENTIALS_JSON", "").strip():
+        try:
+            using_firestore = init_firestore()
+        except Exception as exc:
+            print(
+                f"[ERROR] Failed to initialize Firebase Firestore: {exc}. Falling back to SQLite.",
+                flush=True,
+            )
+
+    if using_firestore:
+        print("[STARTUP] Pizza Point ready. Storage: Firebase Cloud Firestore", flush=True)
+    else:
+        init_db()
+        print(f"[STARTUP] Pizza Point ready. Storage: SQLite ({DB_PATH})", flush=True)
 
 
 @app.exception_handler(RequestValidationError)
@@ -204,6 +268,12 @@ def get_stock_map(conn: sqlite3.Connection) -> dict[str, bool]:
     return {row["name"]: bool(row["available"]) for row in rows}
 
 
+def firestore_get_menu_docs() -> list[dict[str, Any]]:
+    docs = [doc.to_dict() for doc in firestore_db.collection("menu_items").stream()]
+    docs.sort(key=lambda d: (int(d.get("sort_order", 10_000)), str(d.get("name", ""))))
+    return docs
+
+
 def parse_and_validate_items(
     raw_items: Any,
     prices: dict[str, int],
@@ -243,10 +313,7 @@ def parse_and_validate_items(
         if isinstance(raw_qty, bool) or not isinstance(raw_qty, (int, str)):
             reject(400, f"Invalid qty for '{canonical_name}': must be an integer between 1 and 20")
         try:
-            if isinstance(raw_qty, str):
-                qty = int(raw_qty.strip())
-            else:
-                qty = int(raw_qty)
+            qty = int(raw_qty.strip()) if isinstance(raw_qty, str) else int(raw_qty)
         except ValueError:
             reject(400, f"Invalid qty for '{canonical_name}': '{raw_qty}'")
 
@@ -260,6 +327,13 @@ def parse_and_validate_items(
 
 @app.get("/menu", dependencies=[Depends(verify_api_key)])
 def get_menu():
+    if firestore_db is not None:
+        docs = firestore_get_menu_docs()
+        available_items = {
+            d["name"]: int(d["price"]) for d in docs if bool(d.get("available", True))
+        }
+        return {"items": available_items, "delivery": DELIVERY_CHARGE}
+
     with get_db() as conn:
         prices = get_menu_prices(conn)
         stock = get_stock_map(conn)
@@ -297,6 +371,22 @@ async def add_menu_item(request: Request):
     if price < 1 or price > 10000:
         reject(400, f"Menu item price must be between 1 and 10000 (got {price})")
 
+    if firestore_db is not None:
+        ref = firestore_db.collection("menu_items").document(safe_doc_id(canonical_name))
+        if ref.get().exists:
+            reject(409, f"Menu item already exists: '{canonical_name}'")
+        existing_docs = firestore_get_menu_docs()
+        next_sort = max((int(d.get("sort_order", 0)) for d in existing_docs), default=-1) + 1
+        ref.set(
+            {
+                "name": canonical_name,
+                "price": price,
+                "available": True,
+                "sort_order": next_sort,
+            }
+        )
+        return {"name": canonical_name, "price": price, "available": True}
+
     with get_db() as conn:
         existing = conn.execute(
             "SELECT name FROM menu_items WHERE name = ?",
@@ -325,6 +415,23 @@ def get_customer(phone: str):
     normalized = normalize_phone(phone)
     if not normalized:
         return {"found": False}
+
+    if firestore_db is not None:
+        snap = firestore_db.collection("customers").document(safe_doc_id(normalized)).get()
+        if not snap.exists:
+            return {"found": False}
+        row = snap.to_dict() or {}
+        raw_last = row.get("last_order", "[]")
+        try:
+            last_order = json.loads(raw_last) if isinstance(raw_last, str) else raw_last
+        except json.JSONDecodeError:
+            last_order = []
+        return {
+            "found": True,
+            "name": row.get("name", ""),
+            "address": row.get("address", ""),
+            "last_order": last_order if isinstance(last_order, list) else [],
+        }
 
     with get_db() as conn:
         row = conn.execute(
@@ -369,8 +476,71 @@ async def create_order(request: Request):
     if not address:
         reject(400, "Delivery address is required")
 
+    if firestore_db is not None:
+        call_ref = firestore_db.collection("call_ids").document(safe_doc_id(call_id))
+        existing_call = call_ref.get()
+        if existing_call.exists:
+            data = existing_call.to_dict() or {}
+            return {"order_id": int(data["order_id"]), "total": int(data["total"])}
+
+        menu_docs = firestore_get_menu_docs()
+        prices = {d["name"]: int(d["price"]) for d in menu_docs}
+        stock = {d["name"]: bool(d.get("available", True)) for d in menu_docs}
+        items = parse_and_validate_items(payload.get("items"), prices, stock)
+
+        subtotal = sum(prices[item["name"]] * item["qty"] for item in items)
+        total = subtotal + DELIVERY_CHARGE
+        items_json = json.dumps(items)
+        created = utc_now_iso()
+
+        counter_ref = firestore_db.collection("meta").document("counters")
+        orders_col = firestore_db.collection("orders")
+        customers_col = firestore_db.collection("customers")
+
+        transaction = firestore_db.transaction()
+
+        @firestore_module.transactional
+        def _place_in_txn(txn):
+            call_snap = call_ref.get(transaction=txn)
+            if call_snap.exists:
+                data = call_snap.to_dict() or {}
+                return int(data["order_id"]), int(data["total"])
+
+            counter_snap = counter_ref.get(transaction=txn)
+            next_id = int((counter_snap.to_dict() or {}).get("next_order_id", 1))
+            txn.set(counter_ref, {"next_order_id": next_id + 1}, merge=True)
+
+            order_doc = {
+                "id": next_id,
+                "call_id": call_id,
+                "name": name,
+                "phone": phone,
+                "address": address,
+                "items": items_json,
+                "total": total,
+                "status": "New",
+                "created": created,
+            }
+            txn.set(orders_col.document(str(next_id)), order_doc)
+            txn.set(call_ref, {"call_id": call_id, "order_id": next_id, "total": total})
+
+            if remember_me and phone:
+                txn.set(
+                    customers_col.document(safe_doc_id(phone)),
+                    {
+                        "phone": phone,
+                        "name": name,
+                        "address": address,
+                        "last_order": items_json,
+                        "updated": created,
+                    },
+                )
+            return next_id, total
+
+        order_id, final_total = _place_in_txn(transaction)
+        return {"order_id": order_id, "total": final_total}
+
     with get_db() as conn:
-        # Check idempotency before validating stock so retried call_ids return the original order
         existing = conn.execute(
             "SELECT id, total FROM orders WHERE call_id = ?",
             (call_id,),
@@ -424,6 +594,23 @@ async def create_order(request: Request):
 
 @app.get("/orders", dependencies=[Depends(verify_api_key)])
 def get_orders():
+    if firestore_db is not None:
+        docs = [doc.to_dict() for doc in firestore_db.collection("orders").stream()]
+        docs.sort(key=lambda r: int(r.get("id", 0)), reverse=True)
+        return [
+            {
+                "id": int(r.get("id", 0)),
+                "name": r.get("name", ""),
+                "phone": r.get("phone"),
+                "address": r.get("address", ""),
+                "items": r.get("items", "[]"),
+                "total": int(r.get("total", 0)),
+                "status": r.get("status", "New"),
+                "created": r.get("created", ""),
+            }
+            for r in docs
+        ]
+
     with get_db() as conn:
         rows = conn.execute(
             """
@@ -458,6 +645,13 @@ def update_order_status(order_id: int, status: str):
             f"Invalid status '{status}'. Must be one of: {', '.join(VALID_STATUSES)}",
         )
 
+    if firestore_db is not None:
+        ref = firestore_db.collection("orders").document(str(order_id))
+        if not ref.get().exists:
+            reject(404, f"Order not found: id={order_id}")
+        ref.update({"status": canonical_status})
+        return {"id": order_id, "status": canonical_status}
+
     with get_db() as conn:
         cursor = conn.execute(
             "UPDATE orders SET status = ? WHERE id = ?",
@@ -471,6 +665,10 @@ def update_order_status(order_id: int, status: str):
 
 @app.get("/stock", dependencies=[Depends(verify_api_key)])
 def get_stock():
+    if firestore_db is not None:
+        docs = firestore_get_menu_docs()
+        return {d["name"]: bool(d.get("available", True)) for d in docs}
+
     with get_db() as conn:
         return get_stock_map(conn)
 
@@ -486,6 +684,13 @@ def update_stock(name: str, available: str):
         is_available = False
     else:
         reject(400, f"Invalid availability value '{available}'. Must be true or false")
+
+    if firestore_db is not None:
+        ref = firestore_db.collection("menu_items").document(safe_doc_id(canonical_name))
+        if not ref.get().exists:
+            reject(400, f"Unknown menu item: '{name}'")
+        ref.update({"available": is_available})
+        return {canonical_name: is_available}
 
     with get_db() as conn:
         cursor = conn.execute(
