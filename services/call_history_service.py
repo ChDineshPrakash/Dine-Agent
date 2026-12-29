@@ -1086,3 +1086,44 @@ class CallHistoryRepository:
                 (record["updated_at"], call_id, record.get("restaurant_id") or get_restaurant_id()),
             )
         return True
+
+    def delete_call(self, call_id: str, restaurant_id: Optional[str] = None) -> bool:
+        target_rest = restaurant_id or get_restaurant_id()
+        record = self.get_raw_call(call_id, restaurant_id=target_rest)
+        if not record:
+            return False
+
+        # Clean up stored recording first (best-effort)
+        storage_path = str(record.get("recording_storage_path") or "")
+        if storage_path.startswith("gs://"):
+            without_scheme = storage_path[len("gs://") :]
+            parts = without_scheme.split("/", 1)
+            if len(parts) == 2:
+                try:
+                    from firebase_admin import storage
+
+                    blob = storage.bucket(parts[0]).blob(parts[1])
+                    if blob.exists():
+                        blob.delete()
+                except Exception:
+                    pass
+        elif storage_path.startswith("local://"):
+            rel = storage_path[len("local://") :]
+            full_path = (self.local_recordings_dir / rel).resolve()
+            if str(full_path).startswith(str(self.local_recordings_dir.resolve())) and full_path.exists():
+                try:
+                    full_path.unlink()
+                except OSError:
+                    pass
+
+        fs = self._get_firestore()
+        if fs is not None:
+            fs.collection("call_history").document(safe_doc_id(call_id)).delete()
+            return True
+
+        with self._get_sqlite_conn() as conn:
+            cursor = conn.execute(
+                "DELETE FROM call_history WHERE call_id = ? AND restaurant_id = ?",
+                (call_id, target_rest),
+            )
+        return cursor.rowcount > 0

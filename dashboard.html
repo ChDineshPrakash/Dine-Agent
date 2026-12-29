@@ -937,6 +937,35 @@
       box-shadow: 0 0 0 3px rgba(217, 56, 41, 0.12);
     }
 
+    .btn-danger-sm {
+      border: 1px solid #f4c2bc;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-size: 12px;
+      font-weight: 650;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-danger-sm:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-danger-sm:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .modal-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     .btn-accent-sm {
       border: none;
       background: var(--accent);
@@ -1484,6 +1513,7 @@
                 <th>Call Status</th>
                 <th>Order</th>
                 <th>Order ID</th>
+                <th></th>
               </tr>
             </thead>
             <tbody id="callsTableBody"></tbody>
@@ -1508,7 +1538,10 @@
     <div class="modal-drawer">
       <div class="modal-head">
         <h2 id="callDetailTitle">Call Details</h2>
-        <button id="callDetailCloseBtn" class="btn-ghost" type="button">Close</button>
+        <div class="modal-head-actions">
+          <button id="callDetailDeleteBtn" class="btn-danger-sm" type="button">Delete</button>
+          <button id="callDetailCloseBtn" class="btn-ghost" type="button">Close</button>
+        </div>
       </div>
       <div class="modal-body">
         <div id="callDetailLoading" class="empty-state hidden">
@@ -2253,6 +2286,7 @@
 
       const callDetailBackdrop = el("callDetailBackdrop");
       const callDetailTitle = el("callDetailTitle");
+      const callDetailDeleteBtn = el("callDetailDeleteBtn");
       const callDetailCloseBtn = el("callDetailCloseBtn");
       const callDetailLoading = el("callDetailLoading");
       const callDetailContent = el("callDetailContent");
@@ -2375,6 +2409,19 @@
           tdOrdId.className = "mono";
           tdOrdId.textContent = c.order_id ? `#${c.order_id}` : "—";
 
+          // Delete action
+          const tdDel = document.createElement("td");
+          tdDel.style.textAlign = "right";
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-danger-sm";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            deleteCallRecord(c.call_id, delBtn);
+          });
+          tdDel.appendChild(delBtn);
+
           tr.appendChild(tdCust);
           tr.appendChild(tdId);
           tr.appendChild(tdStart);
@@ -2383,6 +2430,7 @@
           tr.appendChild(tdStatus);
           tr.appendChild(tdOrdSt);
           tr.appendChild(tdOrdId);
+          tr.appendChild(tdDel);
           frag.appendChild(tr);
         });
 
@@ -2638,6 +2686,41 @@
             err && err.message ? err.message : "Could not load call details.";
         }
       }
+
+      async function deleteCallRecord(callId, triggerBtn) {
+        if (!callId) return;
+        const ok = window.confirm(`Delete this call log?\n\nCall ID: ${callId}\n\nAny stored recording for this call will also be removed.`);
+        if (!ok) return;
+
+        if (triggerBtn) {
+          triggerBtn.disabled = true;
+          triggerBtn.textContent = "Deleting…";
+        }
+        try {
+          await apiFetch(`/call-history/${encodePathSegment(callId)}`, { method: "DELETE" });
+          if (activeCallDetail && activeCallDetail.call_id === callId) {
+            activeCallDetail = null;
+            callDetailBackdrop.classList.add("hidden");
+            callRecordingArea.replaceChildren();
+          }
+          lastCallsSig = "";
+          await loadCalls(1, false);
+        } catch (err) {
+          callsProviderNotice.classList.add("show");
+          callsProviderNotice.textContent =
+            err && err.message ? `Could not delete call log: ${err.message}` : "Could not delete call log.";
+          if (triggerBtn) {
+            triggerBtn.disabled = false;
+            triggerBtn.textContent = "Delete";
+          }
+        }
+      }
+
+      callDetailDeleteBtn.addEventListener("click", () => {
+        if (activeCallDetail && activeCallDetail.call_id) {
+          deleteCallRecord(activeCallDetail.call_id, callDetailDeleteBtn);
+        }
+      });
 
       callDetailCloseBtn.addEventListener("click", () => {
         callDetailBackdrop.classList.add("hidden");

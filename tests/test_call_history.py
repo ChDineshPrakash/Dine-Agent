@@ -239,6 +239,23 @@ class TestCallHistory(unittest.TestCase):
         self.assertEqual(backend.call_repo.list_calls(restaurant_id="rest-alpha")["total"], 0)
         self.assertEqual(backend.call_repo.list_calls(restaurant_id="rest-beta")["total"], 1)
 
+    def test_delete_call_removes_record_and_recording(self):
+        call_id = "20261229/del-001"
+        path = backend.call_repo.store_recording_bytes(call_id, b"RIFFtest", "audio/wav")
+        backend.call_repo.upsert_call(
+            {
+                "call_id": call_id,
+                "provider": "sarvam",
+                "call_status": "completed",
+                "started_at": "2026-12-29T10:00:00Z",
+                "recording_storage_path": path,
+                "recording_available": True,
+            }
+        )
+        self.assertTrue(backend.call_repo.delete_call(call_id))
+        self.assertIsNone(backend.call_repo.get_raw_call(call_id))
+        self.assertFalse(backend.call_repo.delete_call(call_id))
+
     def test_language_detection_and_transcript_normalization(self):
         msgs = normalize_transcript_messages([{"role": "user", "content": "పిజ్జా ధర ఎంత?"}])
         self.assertEqual(normalize_language(None, msgs), "Telugu")

@@ -1109,6 +1109,14 @@ def get_call_transcript(call_id: str):
     }
 
 
+@app.delete("/call-history/{call_id:path}", dependencies=[Depends(verify_api_key)])
+def delete_call_history_item(call_id: str):
+    deleted = call_repo.delete_call(call_id)
+    if not deleted:
+        reject(404, f"Call not found: '{call_id}'")
+    return {"deleted": True, "call_id": call_id}
+
+
 @app.get("/call-history/{call_id:path}", dependencies=[Depends(verify_api_key)])
 def get_call_history_detail(call_id: str):
     return _build_call_detail(call_id)
@@ -1239,6 +1247,11 @@ def dashboard_get_call_recording(call_id: str, download: bool = Query(default=Fa
 @app.get("/dashboard/api/call-history/{call_id:path}/transcript")
 def dashboard_get_call_transcript(call_id: str):
     return get_call_transcript(call_id)
+
+
+@app.delete("/dashboard/api/call-history/{call_id:path}")
+def dashboard_delete_call(call_id: str):
+    return delete_call_history_item(call_id)
 
 
 @app.get("/dashboard/api/call-history/{call_id:path}")
