@@ -459,9 +459,89 @@
       color: var(--amber);
     }
 
+    .badge.Ready {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+
+    .badge.Out-for-Delivery {
+      background: #ede9fe;
+      color: #6d28d9;
+    }
+
     .badge.Delivered {
       background: var(--green-soft);
       color: var(--green);
+    }
+
+    .order-eta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .eta-text {
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .sms-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sms-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .sms-pill.sent {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .sms-pill.failed {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+
+    .sms-pill.skipped,
+    .sms-pill.not_configured,
+    .sms-pill.pending {
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .sms-resend-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 650;
+      padding: 3px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .sms-resend-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent-dark);
+    }
+
+    .sms-resend-btn:disabled {
+      opacity: 0.6;
+      cursor: default;
     }
 
     .customer-block {
@@ -1589,7 +1669,7 @@
     (() => {
       const REFRESH_MS = 3000;
       const NEW_HIGHLIGHT_MS = 9000;
-      const STATUSES = ["New", "Preparing", "Delivered"];
+      const STATUSES = ["New", "Preparing", "Ready", "Out for Delivery", "Delivered"];
       const API_BASE = "/dashboard/api";
 
       let activeTab = "orders";
@@ -1749,6 +1829,83 @@
         }
       }
 
+      function statusClass(status) {
+        return String(status || "New").replace(/\s+/g, "-");
+      }
+
+      function smsStatusLabel(status) {
+        if (status === "sent") return "SMS Sent";
+        if (status === "failed") return "SMS Failed";
+        if (status === "skipped") return "No Mobile";
+        if (status === "not_configured") return "SMS Off";
+        if (status === "pending") return "SMS Pending";
+        return "SMS —";
+      }
+
+      async function resendOrderSms(orderId, btn) {
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Sending…";
+        }
+        try {
+          await apiFetch(`/orders/${encodeURIComponent(orderId)}/sms/resend`, {
+            method: "POST",
+          });
+          lastOrdersSig = "";
+          await refreshAll();
+        } catch (err) {
+          handleFetchError(err);
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Resend SMS";
+          }
+        }
+      }
+
+      function updateEtaSmsRow(rowEl, order) {
+        rowEl.replaceChildren();
+        const etaWrap = document.createElement("span");
+        etaWrap.className = "eta-text";
+        if (order.estimated_delivery_at) {
+          const d = new Date(order.estimated_delivery_at);
+          if (!Number.isNaN(d.getTime())) {
+            const formatted = new Intl.DateTimeFormat("en-IN", {
+              timeZone: "Asia/Kolkata",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true,
+            }).format(d);
+            etaWrap.textContent = `ETA: ${formatted} IST`;
+          } else {
+            etaWrap.textContent = "ETA: —";
+          }
+        } else {
+          etaWrap.textContent = order.payment_method ? String(order.payment_method) : "Cash on Delivery";
+        }
+
+        const smsWrap = document.createElement("span");
+        smsWrap.className = "sms-row";
+        const pill = document.createElement("span");
+        const st = String(order.sms_status || "").toLowerCase();
+        pill.className = "sms-pill " + (st || "pending");
+        pill.textContent = smsStatusLabel(st);
+        if (order.sms_last_error) {
+          pill.title = String(order.sms_last_error);
+        }
+
+        const resendBtn = document.createElement("button");
+        resendBtn.type = "button";
+        resendBtn.className = "sms-resend-btn";
+        resendBtn.textContent = "Resend SMS";
+        resendBtn.addEventListener("click", () => resendOrderSms(order.id, resendBtn));
+
+        smsWrap.appendChild(pill);
+        smsWrap.appendChild(resendBtn);
+        rowEl.appendChild(etaWrap);
+        rowEl.appendChild(smsWrap);
+      }
+
       function buildOrderCard(order) {
         const card = document.createElement("article");
         card.className = "order-card";
@@ -1768,7 +1925,7 @@
         headLeft.appendChild(timeEl);
 
         const badge = document.createElement("span");
-        badge.className = `badge ${order.status}`;
+        badge.className = `badge ${statusClass(order.status)}`;
         badge.textContent = order.status;
 
         head.appendChild(headLeft);
@@ -1805,6 +1962,10 @@
           itemsList.appendChild(li);
         });
 
+        const etaSmsRow = document.createElement("div");
+        etaSmsRow.className = "order-eta-row";
+        updateEtaSmsRow(etaSmsRow, order);
+
         const foot = document.createElement("div");
         foot.className = "order-foot";
 
@@ -1831,13 +1992,15 @@
         card.appendChild(head);
         card.appendChild(cust);
         card.appendChild(itemsList);
+        card.appendChild(etaSmsRow);
         card.appendChild(foot);
 
-        return { card, badge, controls, timeEl };
+        return { card, badge, controls, timeEl, etaSmsRow };
       }
 
       function renderFilters() {
-        const counts = { All: orders.length, New: 0, Preparing: 0, Delivered: 0 };
+        const counts = { All: orders.length };
+        STATUSES.forEach((s) => { counts[s] = 0; });
         orders.forEach((o) => {
           if (counts[o.status] !== undefined) counts[o.status] += 1;
         });
@@ -1908,7 +2071,7 @@
           "|" +
           collapsedSig +
           "|" +
-          orders.map((o) => `${o.id}:${o.status}:${o.total}:${o.created}`).join(",");
+          orders.map((o) => `${o.id}:${o.status}:${o.total}:${o.created}:${o.sms_status || ""}:${o.estimated_delivery_at || ""}`).join(",");
         if (!force && sig === lastOrdersSig) {
           updateHighlights();
           return;
@@ -2016,8 +2179,11 @@
               ref = buildOrderCard(order);
               orderCards.set(order.id, ref);
             } else {
-              ref.badge.className = `badge ${order.status}`;
+              ref.badge.className = `badge ${statusClass(order.status)}`;
               ref.badge.textContent = order.status;
+              if (ref.etaSmsRow) {
+                updateEtaSmsRow(ref.etaSmsRow, order);
+              }
               Array.from(ref.controls.querySelectorAll("button")).forEach((btn) => {
                 const isCurr = btn.dataset.status === order.status;
                 btn.classList.toggle("current", isCurr);
