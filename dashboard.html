@@ -316,6 +316,81 @@
       background: rgba(255, 255, 255, 0.22);
     }
 
+    /* Date groups */
+    .date-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .date-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .date-header {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      flex-wrap: wrap;
+    }
+
+    .date-header:hover {
+      background: var(--surface-alt);
+    }
+
+    .date-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 750;
+      letter-spacing: -0.01em;
+    }
+
+    .date-chevron {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--muted);
+      transition: transform 0.15s ease;
+    }
+
+    .date-group.collapsed .date-chevron {
+      transform: rotate(-90deg);
+    }
+
+    .date-group.collapsed .orders-grid {
+      display: none;
+    }
+
+    .date-meta {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .date-delivered-pill {
+      background: var(--green-soft);
+      color: var(--green);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
     /* Order cards */
     .orders-grid {
       display: grid;
@@ -793,7 +868,7 @@
       <!-- Orders Tab -->
       <section id="tab-orders" class="panel active">
         <div class="filter-row" id="statusFilters"></div>
-        <div id="ordersContainer" class="orders-grid"></div>
+        <div id="ordersContainer" class="date-groups"></div>
         <div id="ordersEmpty" class="empty-state hidden">
           <strong id="ordersEmptyTitle">No orders yet</strong>
           <span id="ordersEmptySub">Incoming phone orders will appear here automatically.</span>
@@ -880,6 +955,7 @@
       const knownOrderIds = new Set();
       const highlightUntil = new Map();
       const orderCards = new Map();
+      const collapsedDates = new Set();
 
       let lastOrdersSig = "";
       let lastStockSig = "";
@@ -1150,8 +1226,39 @@
         });
       }
 
+      function formatDateGroupHeading(dateKey, sampleIso) {
+        const todayKey = formatIstDateKey(new Date());
+        const yest = new Date(Date.now() - 86400000);
+        const yesterdayKey = formatIstDateKey(yest);
+
+        let pretty = dateKey;
+        if (dateKey !== "unknown") {
+          const d = new Date(sampleIso);
+          if (!Number.isNaN(d.getTime())) {
+            pretty = new Intl.DateTimeFormat("en-IN", {
+              timeZone: "Asia/Kolkata",
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            }).format(d);
+          }
+        } else {
+          return "Unknown Date";
+        }
+
+        if (dateKey === todayKey) return `Today · ${pretty}`;
+        if (dateKey === yesterdayKey) return `Yesterday · ${pretty}`;
+        return pretty;
+      }
+
       function renderOrders(force) {
-        const sig = statusFilter + "|" + orders.map((o) => `${o.id}:${o.status}:${o.total}`).join(",");
+        const collapsedSig = Array.from(collapsedDates).sort().join(",");
+        const sig =
+          statusFilter +
+          "|" +
+          collapsedSig +
+          "|" +
+          orders.map((o) => `${o.id}:${o.status}:${o.total}:${o.created}`).join(",");
         if (!force && sig === lastOrdersSig) {
           updateHighlights();
           return;
@@ -1179,24 +1286,100 @@
         ordersContainer.classList.remove("hidden");
         ordersEmpty.classList.add("hidden");
 
+        // Group orders by IST date (newest date first)
+        const groups = new Map();
+        visible.forEach((order) => {
+          const d = new Date(order.created);
+          const dateKey = Number.isNaN(d.getTime()) ? "unknown" : formatIstDateKey(d);
+          if (!groups.has(dateKey)) {
+            groups.set(dateKey, { orders: [], sampleIso: order.created });
+          }
+          groups.get(dateKey).orders.push(order);
+        });
+
+        const sortedDateKeys = Array.from(groups.keys()).sort((a, b) => {
+          if (a === "unknown") return 1;
+          if (b === "unknown") return -1;
+          return b.localeCompare(a);
+        });
+
         const visibleIds = new Set(visible.map((o) => o.id));
         const frag = document.createDocumentFragment();
 
-        visible.forEach((order) => {
-          let ref = orderCards.get(order.id);
-          if (!ref) {
-            ref = buildOrderCard(order);
-            orderCards.set(order.id, ref);
-          } else {
-            ref.badge.className = `badge ${order.status}`;
-            ref.badge.textContent = order.status;
-            Array.from(ref.controls.querySelectorAll("button")).forEach((btn) => {
-              const isCurr = btn.dataset.status === order.status;
-              btn.classList.toggle("current", isCurr);
-              btn.disabled = isCurr;
-            });
+        sortedDateKeys.forEach((dateKey) => {
+          const groupData = groups.get(dateKey);
+          const dayOrders = groupData.orders;
+          const deliveredCount = dayOrders.filter((o) => o.status === "Delivered").length;
+          const dayTotal = dayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+
+          const section = document.createElement("section");
+          section.className = "date-group" + (collapsedDates.has(dateKey) ? " collapsed" : "");
+
+          const headerBtn = document.createElement("button");
+          headerBtn.type = "button";
+          headerBtn.className = "date-header";
+          headerBtn.addEventListener("click", () => {
+            if (collapsedDates.has(dateKey)) {
+              collapsedDates.delete(dateKey);
+            } else {
+              collapsedDates.add(dateKey);
+            }
+            section.classList.toggle("collapsed");
+          });
+
+          const left = document.createElement("span");
+          left.className = "date-header-left";
+          const chev = document.createElement("span");
+          chev.className = "date-chevron";
+          chev.textContent = "▼";
+          const label = document.createElement("span");
+          label.textContent = formatDateGroupHeading(dateKey, groupData.sampleIso);
+          left.appendChild(chev);
+          left.appendChild(label);
+
+          const meta = document.createElement("span");
+          meta.className = "date-meta";
+          const countText = document.createElement("span");
+          countText.textContent = `${dayOrders.length} ${dayOrders.length === 1 ? "order" : "orders"}`;
+          meta.appendChild(countText);
+
+          if (deliveredCount > 0) {
+            const delivPill = document.createElement("span");
+            delivPill.className = "date-delivered-pill";
+            delivPill.textContent = `${deliveredCount} delivered`;
+            meta.appendChild(delivPill);
           }
-          frag.appendChild(ref.card);
+
+          const valText = document.createElement("span");
+          valText.textContent = formatRupees(dayTotal);
+          meta.appendChild(valText);
+
+          headerBtn.appendChild(left);
+          headerBtn.appendChild(meta);
+
+          const grid = document.createElement("div");
+          grid.className = "orders-grid";
+
+          dayOrders.forEach((order) => {
+            let ref = orderCards.get(order.id);
+            if (!ref) {
+              ref = buildOrderCard(order);
+              orderCards.set(order.id, ref);
+            } else {
+              ref.badge.className = `badge ${order.status}`;
+              ref.badge.textContent = order.status;
+              Array.from(ref.controls.querySelectorAll("button")).forEach((btn) => {
+                const isCurr = btn.dataset.status === order.status;
+                btn.classList.toggle("current", isCurr);
+                btn.disabled = isCurr;
+              });
+            }
+            grid.appendChild(ref.card);
+          });
+
+          section.appendChild(headerBtn);
+          section.appendChild(grid);
+          frag.appendChild(section);
         });
 
         ordersContainer.replaceChildren(frag);
