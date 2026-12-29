@@ -34,7 +34,7 @@ VALID_STATUSES = ("New", "Preparing", "Delivered")
 firestore_db: Any = None
 firestore_module: Any = None
 
-app = FastAPI(title="Pizza Point Backend")
+app = FastAPI(title="Dine Agent Backend")
 
 app.add_middleware(
     CORSMiddleware,
@@ -217,10 +217,10 @@ def on_startup() -> None:
             )
 
     if using_firestore:
-        print("[STARTUP] Pizza Point ready. Storage: Firebase Cloud Firestore", flush=True)
+        print("[STARTUP] Dine Agent ready. Storage: Firebase Cloud Firestore", flush=True)
     else:
         init_db()
-        print(f"[STARTUP] Pizza Point ready. Storage: SQLite ({DB_PATH})", flush=True)
+        print(f"[STARTUP] Dine Agent ready. Storage: SQLite ({DB_PATH})", flush=True)
 
 
 @app.exception_handler(RequestValidationError)
